@@ -29,6 +29,18 @@ them to the HF names and rewrites the path columns of the CSV / COCO files on th
     injected_lroc-nac_hirise/<body>_<camera>/<body>_<class>_<camera>/<id>_<n>.png   the same terrain with the object (+ metadata.csv)
     masks_lroc-nac_hirise/…, annotation-synthetic-injection_lroc-nac_hirise/…   same sub-paths as injected: pixel mask, COCO file per image
     contact-sheets_lroc-nac_hirise/<sheet>_lroc-nac_hirise.jpg
+  natural-terrain_training/fixed-scale/        the terrain at one scale per body (xenarch_fixed_scale.py)
+    moon_1.0m-px_lroc-nac-ohrc/moon_<landform>_<camera>/   data/terrain-fixed-scale/moon/<camera>/<landform>/ (+ metadata.csv)
+    mars_0.5m-px_hirise/mars_<landform>_hirise/            data/terrain-fixed-scale/mars/hirise/<landform>/
+  natural-terrain_fpr-pool_lroc-nac_hirise/     unlabelled natural terrain for false-positive rates, never for training
+    tiles_lroc-nac_hirise/<body>_<camera>/      data/fpr-pool/tiles/<body>/ (native resolution)
+    chips_moon-1.0m-px_mars-0.5m-px/<body>_<camera>/   data/fpr-pool/chips/<body>/ (256² at the fixed scale)
+    tiles_…csv, chips_…csv, contact-sheet_…jpg
+  classifier-set_hardware-vs-natural/          256² chips, hardware vs natural, at the fixed scale (xenarch_classifier_set.py)
+    classifier_moon-mars-earth_lroc-nac-ohrc-hirise-naip.csv   data/classifier-set/metadata.csv
+    chips_moon-scale_1.0m-px/<label>/…, chips_mars-scale_0.5m-px/<label>/…   data/classifier-set/<moon|mars>/<label>/
+    earth-hard-negatives_naip.csv               data/earth-hard-negatives/metadata.csv (NAIP sites, sun at noon)
+    contact-sheets/<scale>_<label>.jpg + overview.jpg, earth-hard-negatives_naip.jpg
 raw/legacy_source-files/                     what the legacy set was made from: PDS originals (.IMG, JPEG),
                                                labels (JSON / XML), the old 'squares' tiles, manifest.csv
 
@@ -38,7 +50,12 @@ raw/legacy_source-files/                     what the legacy set was made from: 
   .venv/bin/python xenarch_hf.py tables                         publish the catalog, boxes and derived tables
   .venv/bin/python xenarch_hf.py labels [local dir]             publish the human-trace label chips, table, contact sheets
   .venv/bin/python xenarch_hf.py injections [local dir]         publish the synthetic injections (images, twins, masks, tables)
+  .venv/bin/python xenarch_hf.py terrain-fixed [--dry]         publish the fixed-scale terrain set
+  .venv/bin/python xenarch_hf.py fpr-pool [--dry]              publish the false-positive pool
+  .venv/bin/python xenarch_hf.py classifier [--dry]            publish the classifier set (+ Earth hard-negative table)
   .venv/bin/python xenarch_hf.py readme                         publish docs/xenarch-dataset-README.md
+  .venv/bin/python xenarch_hf.py release v1.0 [--dry]           freeze: README + manifest_v1.0.csv (every file, size,
+                                                                SHA-256) in one commit, tagged v1.0
   .venv/bin/python xenarch_hf.py migrate [--dry]                move files still under older names (server side)
 
 Column names are the same in every table: file_name, split, body, instrument, landform, frame_id, lat, lon_east,
@@ -70,6 +87,16 @@ LOCAL_TERRAIN = {"moon": HERE / "data/lroc-nac-set", "mars": HERE / "data/hirise
 LOCAL_CROPS = HERE / "data/artifact-site-images"
 LOCAL_LABELS = HERE / "data/artifact-site-labels"
 LOCAL_INJECT = HERE / "data/synthetic-injections"
+FIXED = f"{TERRAIN}/fixed-scale"
+POOL = "natural-terrain_fpr-pool_lroc-nac_hirise"
+CLASSIFIER = "classifier-set_hardware-vs-natural"
+FIXED_BODY = {"moon": "moon_1.0m-px_lroc-nac-ohrc", "mars": "mars_0.5m-px_hirise"}
+FIXED_CAMERA = {"lroc-nac": "lroc-nac", "ohrc": "chandrayaan2-ohrc", "hirise": "hirise"}
+CLASSIFIER_SCALE = {"moon": "chips_moon-scale_1.0m-px", "mars": "chips_mars-scale_0.5m-px"}
+LOCAL_FIXED = HERE / "data/terrain-fixed-scale"
+LOCAL_POOL = HERE / "data/fpr-pool"
+LOCAL_CLASSIFIER = HERE / "data/classifier-set"
+LOCAL_EARTH = HERE / "data/earth-hard-negatives"
 CATALOG = HERE / "artifact-site-catalog"
 
 # local file -> path in the repo
@@ -197,9 +224,11 @@ def new_path(old, mars=None):
     return old, None
 
 
-def _commit(ops, message, repo, batch=800, tries=4):
+def _commit(ops, message, repo, batch=800, tries=7):
     """Commit `ops` in batches; a batch that fails (network, or the upload token expiring during a long transfer)
-    is retried whole: a failed commit changes nothing."""
+    is retried whole: a failed commit changes nothing, and files already uploaded are not sent again. After a
+    network error the HTTP client of huggingface_hub is closed for good, so each retry starts a new one."""
+    from huggingface_hub.utils._http import close_session
     api = HfApi()
     for i in range(0, len(ops), batch):
         part = ops[i:i + batch]
@@ -212,7 +241,8 @@ def _commit(ops, message, repo, batch=800, tries=4):
                 if k == tries - 1:
                     raise
                 print(f"  batch {i // batch + 1} failed ({type(e).__name__}: {str(e)[:120]}), retry {k + 1}", flush=True)
-                time.sleep(15 * (k + 1))
+                time.sleep(min(600, 30 * 2 ** k))          # up to 10 min: rides out a short network outage
+                close_session(); api = HfApi()
         print(f"  committed {i + len(part)}/{len(ops)} operations", flush=True)
 
 
@@ -392,8 +422,118 @@ def publish_injections(local=None, repo=REPO):
     print(f"https://huggingface.co/datasets/{repo}/tree/main/{INJECT}")
 
 
+def fixed_rel(rel):
+    """'lroc-nac/fresh_craters/x.png' (relative to a body folder) -> 'moon_fresh_craters_lroc-nac/x.png'."""
+    cam, landform, name = rel.split("/", 2)
+    body = "mars" if cam == "hirise" else "moon"
+    return f"{body}_{landform}_{FIXED_CAMERA[cam]}/{name}"
+
+
+def pool_rel(rel, part):
+    """'moon/M1_0.png' -> '<tiles|chips folder>/moon_lroc-nac/M1_0.png' (relative to POOL)."""
+    body, name = rel.split("/", 1)
+    top = "tiles_lroc-nac_hirise" if part == "tiles" else "chips_moon-1.0m-px_mars-0.5m-px"
+    return f"{top}/{body}_{CAMERA[body]}/{name}"
+
+
+def classifier_rel(rel):
+    """'moon/lander/real_x.png' -> 'chips_moon-scale_1.0m-px/lander/real_x.png' (relative to CLASSIFIER)."""
+    scale, rest = rel.split("/", 1)
+    return f"{CLASSIFIER_SCALE[scale]}/{rest}"
+
+
+def _publish(ops, folder, message, repo, dry, batch=800):
+    """Commit `ops` and delete files under `folder` that are no longer built; --dry only prints what would happen."""
+    built = {o.path_in_repo for o in ops}
+    existing = set(HfApi().list_repo_files(repo, repo_type="dataset"))
+    ops = ops + [CommitOperationDelete(p) for p in sorted(existing) if p.startswith(f"{folder}/") and p not in built]
+    adds = [o for o in ops if isinstance(o, CommitOperationAdd)]
+    print(f"{folder}: {len(adds)} files to upload, {len(ops) - len(adds)} to delete")
+    for o in adds[:4] + adds[-3:]:
+        print(f"  {o.path_in_repo}")
+    if dry:
+        print("  (dry run: nothing uploaded)"); return
+    _commit(ops, message, repo, batch=batch)
+    print(f"https://huggingface.co/datasets/{repo}/tree/main/{folder}")
+
+
+def publish_fixed(local=None, repo=REPO, dry=False):
+    local = Path(local or LOCAL_FIXED)
+    ops = []
+    for body in ("moon", "mars"):
+        top = f"{FIXED}/{FIXED_BODY[body]}"
+        ops += [CommitOperationAdd(f"{top}/{fixed_rel(str(f.relative_to(local / body)))}", str(f))
+                for f in sorted((local / body).glob("*/*/*.png"))]
+        ops.append(CommitOperationAdd(f"{top}/metadata.csv", _rewrite_csv((local / body / "metadata.csv").read_bytes(), "file_name", fixed_rel)))
+    _publish(ops, FIXED, f"{FIXED}: natural terrain at 1.0 m/px (Moon) and 0.5 m/px (Mars)", repo, dry)
+
+
+def publish_pool(local=None, repo=REPO, dry=False):
+    local = Path(local or LOCAL_POOL)
+    ops = [CommitOperationAdd(f"{POOL}/{pool_rel(str(f.relative_to(local / part)), part)}", str(f))
+           for part in ("tiles", "chips") for f in sorted((local / part).glob("*/*.png"))]
+    tiles = _rewrite_csv((local / "tiles.csv").read_bytes(), "file_name", lambda p: pool_rel(p, "tiles"))
+    chips = _rewrite_csv((local / "metadata.csv").read_bytes(), "file_name", lambda p: pool_rel(p, "chips"))
+    chips = _rewrite_csv(chips, "tile_file", lambda p: pool_rel(p.split("/", 1)[1], "tiles"))
+    ops += [CommitOperationAdd(f"{POOL}/tiles_fpr-pool_lroc-nac_hirise.csv", tiles),
+            CommitOperationAdd(f"{POOL}/chips_fpr-pool_lroc-nac_hirise.csv", chips),
+            CommitOperationAdd(f"{POOL}/contact-sheet_fpr-pool_lroc-nac_hirise.jpg", str(local / "contact-sheet.jpg"))]
+    _publish(ops, POOL, f"{POOL}: unlabelled natural terrain for false-positive rates", repo, dry)
+
+
+def publish_classifier(local=None, repo=REPO, dry=False):
+    local = Path(local or LOCAL_CLASSIFIER)
+    ops = [CommitOperationAdd(f"{CLASSIFIER}/{classifier_rel(str(f.relative_to(local)))}", str(f))
+           for scale in ("moon", "mars") for f in sorted((local / scale).glob("*/*.png"))]
+    meta = _rewrite_csv((local / "metadata.csv").read_bytes(), "file_name", classifier_rel)
+    ops.append(CommitOperationAdd(f"{CLASSIFIER}/classifier_moon-mars-earth_lroc-nac-ohrc-hirise-naip.csv", meta))
+    for scale, top in CLASSIFIER_SCALE.items():      # metadata.csv next to the chips, for the HF viewer
+        rows = list(csv.DictReader(io.StringIO(meta.decode())))
+        part = [{**r, "file_name": r["file_name"][len(top) + 1:]} for r in rows if r["file_name"].startswith(top + "/")]
+        buf = io.StringIO(); w = csv.DictWriter(buf, list(rows[0]), lineterminator="\n"); w.writeheader(); w.writerows(part)
+        ops.append(CommitOperationAdd(f"{CLASSIFIER}/{top}/metadata.csv", buf.getvalue().encode()))
+    ops += [CommitOperationAdd(f"{CLASSIFIER}/contact-sheets/{f.name}", str(f)) for f in sorted((local / "contact-sheets").glob("*.jpg"))]
+    if (LOCAL_EARTH / "metadata.csv").exists():
+        ops += [CommitOperationAdd(f"{CLASSIFIER}/earth-hard-negatives_naip.csv", str(LOCAL_EARTH / "metadata.csv")),
+                CommitOperationAdd(f"{CLASSIFIER}/contact-sheets/earth-hard-negatives_naip.jpg", str(LOCAL_EARTH / "contact-sheet.jpg"))]
+    _publish(ops, CLASSIFIER, f"{CLASSIFIER}: hardware vs natural chips at a fixed scale per body", repo, dry)
+
+
 def publish_readme(repo=REPO):
     _commit([CommitOperationAdd("README.md", str(HERE / "docs/xenarch-dataset-README.md"))], "README", repo)
+
+
+def release(tag, repo=REPO, dry=False):
+    """Freeze the dataset as it is now: list every file (path, size, SHA-256 for LFS files, git blob id otherwise),
+    commit the README and manifest_<tag>.csv together, and tag that commit. The manifest leaves out itself and the
+    README (they change in the commit it is part of)."""
+    api = HfApi()
+    if tag in {t.name for t in api.list_repo_refs(repo, repo_type="dataset").tags}:
+        raise SystemExit(f"tag {tag} already exists: a release is never moved")
+    rows = []
+    for e in api.list_repo_tree(repo, repo_type="dataset", recursive=True, expand=True):
+        if not hasattr(e, "size") or e.path in ("README.md", ".gitattributes") or e.path.startswith("manifest_"):
+            continue
+        rows.append(dict(path=e.path, size_bytes=e.size, sha256=e.lfs.sha256 if e.lfs else "", git_blob_id=e.blob_id))
+    rows.sort(key=lambda r: r["path"])
+    buf = io.StringIO(); w = csv.DictWriter(buf, ["path", "size_bytes", "sha256", "git_blob_id"], lineterminator="\n")
+    w.writeheader(); w.writerows(rows)
+    tops = {}
+    for r in rows:
+        t = r["path"].split("/")[0]; n, b = tops.get(t, (0, 0)); tops[t] = (n + 1, b + int(r["size_bytes"]))
+    print(f"{tag}: {len(rows)} files, {sum(b for _, b in tops.values()) / 1e9:.2f} GB")
+    for t, (n, b) in sorted(tops.items()):
+        print(f"  {t:<48} {n:6d} files {b / 1e6:9.1f} MB")
+    if dry:
+        print("  (dry run: nothing committed or tagged)"); return
+    info = api.create_commit(repo, [CommitOperationAdd("README.md", str(HERE / "docs/xenarch-dataset-README.md")),
+                                    CommitOperationAdd(f"manifest_{tag}.csv", buf.getvalue().encode())],
+                             commit_message=f"Release {tag}: README and file manifest", repo_type="dataset")
+    sha = info.oid
+    api.create_tag(repo, tag=tag, revision=sha, repo_type="dataset",
+                   tag_message=f"Xenarch dataset {tag}: {len(rows)} files, manifest_{tag}.csv")
+    print(f"tagged {tag} at {sha}: https://huggingface.co/datasets/{repo}/tree/{tag}")
+    return sha
 
 
 if __name__ == "__main__":
@@ -410,8 +550,16 @@ if __name__ == "__main__":
         publish_labels(rest[0] if rest else None)
     elif cmd == "injections":
         publish_injections(rest[0] if rest else None)
+    elif cmd == "terrain-fixed":
+        publish_fixed(dry="--dry" in rest)
+    elif cmd == "fpr-pool":
+        publish_pool(dry="--dry" in rest)
+    elif cmd == "classifier":
+        publish_classifier(dry="--dry" in rest)
     elif cmd == "readme":
         publish_readme()
+    elif cmd == "release":
+        release(rest[0], dry="--dry" in rest)
     elif cmd == "migrate":
         migrate(dry="--dry" in rest)
     else:

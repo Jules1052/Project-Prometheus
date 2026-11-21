@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xenarch Classifier Data</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Poppins:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="xenarch.css">
+<style>
+  .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
+  .filters input { font: 13px var(--mono); color: var(--ink); background: var(--paper); border: 1px solid var(--line); padding: 6px 8px; border-radius: 4px; min-width: 0; width: 220px; max-width: 100%; }
+  .filters select { max-width: 100%; }
+  .legend i { height: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .card { border: 1px solid var(--line); background: var(--paper); padding: 6px; min-width: 0; }
+  .card img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 3px; }
+  .card .label { display: block; margin-top: 6px; overflow-wrap: anywhere; }
+  .card .cls { color: var(--accent); }
+  .card .sub { color: var(--muted); }
+  .card a { color: var(--accent); text-decoration: none; }
+  td.left, th.left { text-align: left; white-space: normal; }
+  td.cls { color: var(--accent); }
+  td.val { color: var(--s2); }
+  button.more { margin-top: 14px; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); background: var(--paper);
+                border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; cursor: pointer; }
+  a.dl { color: var(--accent); }
+  .hbars { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr) 52px; gap: 8px 12px; align-items: center; }
+  .hbars .name { font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: anywhere; }
+  .hbars .grp { grid-column: 1 / -1; font: 500 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-top: 8px; }
+  .hbars .trk { display: flex; height: 18px; background: rgba(160, 185, 230, .05); cursor: pointer; }
+  .hbars .trk i { display: block; height: 100%; }
+  .hbars .num { font: 500 12px var(--mono); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+  .pool { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .pool .card { padding: 12px 14px; }
+  .pool b { font: 500 20px var(--mono); color: var(--ink); }
+  @media (max-width: 480px) { .hbars { grid-template-columns: minmax(0, 120px) minmax(0, 1fr) 40px; } }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <div class="brand">Xenarch <span class="label">Mission control</span></div>
+    <div class="links">
+      <a class="label" href="index.html">Flight log</a>
+      <a class="label" href="labels.html">Trace labels</a>
+      <a class="label" href="injections.html">Injections</a>
+      <a class="label" href="#sources">Sources</a>
+      <a class="label" href="#chips">Chips</a>
+      <a class="label" href="#pool">False-positive pool</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="label">Ground station · Classifier data</div>
+    <h1>Hardware vs natural</h1>
+    <p class="lede">Every chip a hardware-vs-natural classifier trains and validates on, at one ground scale per body so object size and sharpness give nothing away: real hardware and synthetic injections against natural lunar, Martian and Earth terrain. Below them, the false-positive pool: natural ground no model has seen.</p>
+    <div class="stats" id="stats"></div>
+    <div class="coords label"><span id="gen">—</span><a class="label dl" href="classifier-full/metadata.csv" download>Download the classifier CSV</a></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="sources">
+    <div class="head"><span class="label">01</span><h2>By source</h2><span class="label" id="srcCount"></span></div>
+    <div class="chart">
+      <div class="legend"><span><i style="background:var(--s1)"></i>Train</span><span><i style="background:var(--s2)"></i>Validation</span></div>
+      <div class="hbars" id="bars" role="img" aria-label="Chips per source and scale, train and validation"></div>
+      <div class="tip" id="tip"></div>
+    </div>
+    <p class="caption"><span id="scaleNote"></span> Contact sheets: <a class="dl" href="classifier-full/contact-sheets/overview.jpg" target="_blank" rel="noopener">overview</a>, one per scale and label in classifier-full/contact-sheets/.</p>
+    <div class="scroll"><table id="srcTbl"></table></div>
+  </section>
+
+  <section id="chips">
+    <div class="head"><span class="label">02</span><h2>Chips</h2><span class="label" id="chipCount"></span></div>
+    <div class="filters">
+      <select id="fscale" aria-label="Scale"><option value="all">Both scales</option><option value="Moon">Moon scale</option><option value="Mars">Mars scale</option></select>
+      <select id="ftarget" aria-label="Target"><option value="all">Hardware and natural</option><option value="hardware">Hardware</option><option value="natural">Natural</option></select>
+      <select id="flabel" aria-label="Label"><option value="all">All labels</option></select>
+      <select id="fsource" aria-label="Source"><option value="all">All sources</option></select>
+      <select id="fsplit" aria-label="Split"><option value="all">Train and validation</option><option value="train">Train</option><option value="validation">Validation</option></select>
+      <input id="q" type="search" placeholder="Search object, frame, landform" aria-label="Search">
+    </div>
+    <p class="caption">Orange outline = the hardware box inside the chip (clipped when the object is bigger than the chip). OPEN shows the chip at full size (256 px).</p>
+    <div class="grid" id="grid"></div>
+    <button class="more" id="more" hidden>Show more</button>
+  </section>
+
+  <section id="pool">
+    <div class="head"><span class="label">03</span><h2>False-positive pool</h2><span class="label" id="poolCount"></span></div>
+    <p class="caption">Natural terrain picked blindly (random points on the Moon, random HiRISE observations on Mars), from frames used nowhere else and away from every known landing or impact site. Never train on it: it measures how often a detector flags natural ground. An even sample is shown.</p>
+    <div class="pool" id="poolStats"></div>
+    <div class="grid" id="poolGrid"></div>
+  </section>
+
+  <section id="table">
+    <div class="head"><span class="label">04</span><h2>Chip table</h2><span class="label" id="tblCount"></span></div>
+    <p class="caption">The rows of the CSV, filtered like the chips above. Source m/px is the image the chip was cut from; the chip itself is at its scale's m/px.</p>
+    <div class="scroll"><table id="tbl"></table></div>
+  </section>
+</main>
+
+<footer><div class="wrap label">Built by xenarch_classifier_set.py from the label chips, synthetic injections, fixed-scale terrain and Earth hard negatives · pool by xenarch_fpr_pool.py</div></footer>
+
+<script>
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const PAGE = 120;
+let D, R = [], shown = PAGE;
+fetch('classifier.json').then(r => r.json()).then(init).catch(() => {
+  document.getElementById('stats').innerHTML = '<div class="stat"><span class="label">No classifier.json</span><b>run xenarch_classifier_set.py</b></div>';
+});
+function init(d) {
+  D = d; R = d.rows;
+  document.getElementById('gen').textContent = 'Generated ' + d.generated;
+  const n = f => R.filter(f).length;
+  document.getElementById('stats').innerHTML = [['Chips', R.length], ['Hardware', n(r => r.target === 'hardware')], ['Natural', n(r => r.target === 'natural')],
+    ['Moon scale', n(r => r.scale_set === 'Moon')], ['Mars scale', n(r => r.scale_set === 'Mars')], ['Validation', n(r => r.split === 'validation')],
+    ['Synthetic', n(r => r.source === 'synthetic')], ['Earth', n(r => r.body === 'Earth')]]
+    .map(([k, v]) => `<div class="stat"><span class="label">${k}</span><b>${v}</b></div>`).join('');
+  document.getElementById('scaleNote').textContent = `Moon chips are ${d.scales.Moon} m/px (256 m across), Mars chips ${d.scales.Mars} m/px (128 m). ` +
+    `Sources are only reduced, or enlarged by at most ${Math.round((d.max_upsample - 1) * 100)} %. Split by 10 km location at hardware sites, by frame for terrain, by site for Earth; ` +
+    `synthetic chips and their clean twins are train only, and real-sprite injections cut from a validation location are left out.`;
+  sources();
+  const add = (id, vals) => { const s = document.getElementById(id); vals.forEach(v => { const e = document.createElement('option'); e.value = v; e.textContent = v; s.appendChild(e); }); };
+  add('flabel', [...d.hardware, ...d.natural].filter(l => R.some(r => r.label === l)));
+  add('fsource', d.sources.filter(s => R.some(r => r.source === s)));
+  ['fscale', 'ftarget', 'flabel', 'fsource', 'fsplit'].forEach(id => document.getElementById(id).onchange = () => { shown = PAGE; render(); });
+  document.getElementById('q').oninput = () => { shown = PAGE; render(); };
+  document.getElementById('more').onclick = () => { shown += PAGE; render(); };
+  render(); pool();
+}
+function sources() {
+  const rows = [];
+  ['Moon', 'Mars'].forEach(s => D.sources.forEach(src => {
+    const g = R.filter(r => r.scale_set === s && r.source === src);
+    if (g.length) rows.push({s, src, target: g[0].target, train: g.filter(r => r.split === 'train').length, val: g.filter(r => r.split === 'validation').length,
+                             frames: new Set(g.map(r => r.frame_id)).size, labels: new Set(g.map(r => r.label)).size});
+  }));
+  document.getElementById('srcCount').textContent = rows.length + ' groups';
+  // horizontal stacked bars on one scale (chips); exact values in the table below
+  const max = Math.max(...rows.map(r => r.train + r.val));
+  let html = '', last = '';
+  rows.forEach((r, i) => {
+    if (r.s !== last) { html += `<span class="grp">${r.s} scale · ${D.scales[r.s]} m/px</span>`; last = r.s; }
+    html += `<span class="name">${r.src} · ${r.target}</span><div class="trk" data-i="${i}"><i style="width:${100 * r.train / max}%;background:var(--s1)"></i>` +
+            `<i style="width:${100 * r.val / max}%;background:var(--s2)"></i></div><span class="num">${r.train + r.val}</span>`;
+  });
+  document.getElementById('bars').innerHTML = html;
+  const tip = document.getElementById('tip'), box = document.querySelector('#sources .chart');
+  box.querySelectorAll('.trk[data-i]').forEach(el => {
+    el.addEventListener('mousemove', e => {
+      const r = rows[+el.dataset.i], b = box.getBoundingClientRect();
+      tip.innerHTML = `<b>${r.s.toUpperCase()} · ${r.src.toUpperCase()}</b><br>Train ${r.train} · Validation ${r.val}<br>${r.frames} frames · ${r.labels} labels`;
+      tip.style.display = 'block';
+      tip.style.left = Math.min(e.clientX - b.left + 12, b.width - tip.offsetWidth) + 'px'; tip.style.top = (e.clientY - b.top + 12) + 'px';
+    });
+    el.addEventListener('mouseleave', () => tip.style.display = 'none');
+    el.addEventListener('click', () => { const r = rows[+el.dataset.i]; document.getElementById('fscale').value = r.s; document.getElementById('fsource').value = r.src;
+                                         shown = PAGE; render(); location.hash = 'chips'; });
+  });
+  const tot = f => R.filter(f).length;
+  document.getElementById('srcTbl').innerHTML = '<tr><th>Scale</th><th class="left">Source</th><th>Target</th><th>Train</th><th>Validation</th><th>Total</th><th>Frames</th></tr>' +
+    rows.map(r => `<tr><td>${r.s}</td><td class="left cls">${r.src}</td><td>${r.target}</td><td>${r.train}</td><td class="val">${r.val}</td><td>${r.train + r.val}</td><td>${r.frames}</td></tr>`).join('') +
+    `<tr><td>Total</td><td></td><td></td><td>${tot(r => r.split === 'train')}</td><td class="val">${tot(r => r.split === 'validation')}</td><td>${R.length}</td><td></td></tr>`;
+}
+function filtered() {
+  const v = id => document.getElementById(id).value, q = v('q').toLowerCase();
+  return R.filter(r => (v('fscale') === 'all' || r.scale_set === v('fscale')) && (v('ftarget') === 'all' || r.target === v('ftarget')) &&
+                       (v('flabel') === 'all' || r.label === v('flabel')) && (v('fsource') === 'all' || r.source === v('fsource')) &&
+                       (v('fsplit') === 'all' || r.split === v('fsplit')) &&
+                       (!q || (r.object + ' ' + r.frame_id + ' ' + r.landform + ' ' + r.note + ' ' + r.file_name).toLowerCase().includes(q)));
+}
+function render() {
+  const rows = filtered(), part = rows.slice(0, shown);
+  document.getElementById('chipCount').textContent = rows.length + (rows.length === 1 ? ' chip' : ' chips');
+  document.getElementById('grid').innerHTML = part.map(r => `<div class="card"><img src="${r.thumb}" loading="lazy" alt="${esc(r.label)}: ${esc(r.object || r.landform)}">` +
+    `<span class="label cls">${esc(r.label)}</span><span class="label">${esc(r.source)} · ${esc(r.object || r.landform || r.frame_id)}</span>` +
+    `<span class="label sub">${esc(r.scale_set)} scale · ${r.split === 'validation' ? 'VAL' : 'TRAIN'}${r.box_confidence ? ' · ' + esc(r.box_confidence).toUpperCase() : ''} · <a href="classifier-full/${esc(r.file_name)}" target="_blank" rel="noopener">Open</a></span></div>`).join('');
+  const more = document.getElementById('more'); more.hidden = rows.length <= shown; more.textContent = `Show more (${rows.length - shown} left)`;
+  document.getElementById('tblCount').textContent = rows.length + ' rows';
+  document.getElementById('tbl').innerHTML = '<tr><th>File</th><th>Split</th><th class="left">Label</th><th>Source</th><th>Body</th><th class="left">Object / landform</th><th>Frame</th><th>Source m/px</th><th>Box inside</th></tr>' +
+    part.map(r => `<tr><td>${esc(r.file_name)}</td><td>${r.split}</td><td class="left cls">${esc(r.label)}</td><td>${esc(r.source)}</td><td>${r.body}</td>` +
+      `<td class="left">${esc(r.object || r.landform) || '—'}</td><td>${esc(r.frame_id)}</td><td>${r.source_resolution_m_px}</td><td>${r.box_inside_frac === '' ? '—' : r.box_inside_frac}</td></tr>`).join('');
+}
+function pool() {
+  const p = D.pool, c = p.counts;
+  const total = c.Moon.chips + c.Mars.chips;
+  document.getElementById('poolCount').textContent = total ? total + ' chips' : 'not built';
+  document.getElementById('poolStats').innerHTML = ['Moon', 'Mars'].map(b => `<div class="card"><span class="label">${b} · ${D.scales[b]} m/px</span><br>` +
+    `<b>${c[b].chips}</b> <span class="label">chips</span><br><span class="label sub">${c[b].tiles} tiles · ${c[b].frames} frames · ${c[b].km2} km²</span></div>`).join('');
+  document.getElementById('poolGrid').innerHTML = p.sample.map(r => `<div class="card"><img src="${r.thumb}" loading="lazy" alt="Natural ${esc(r.body)} terrain">` +
+    `<span class="label cls">${esc(r.body)}</span><span class="label sub">${esc(r.frame_id)} · i ${esc(r.incidence_deg)}°</span></div>`).join('');
+}
+</script>
+</body>
+</html>

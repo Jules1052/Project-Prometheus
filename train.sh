@@ -9,6 +9,7 @@
 #   ./train.sh --labels            only open the human-trace label page (chips by class)
 #   ./train.sh --injections        only open the synthetic injection gallery
 #   ./train.sh --annotations       only open the injection annotation page (boxes and outlines in red)
+#   ./train.sh --classifier        only open the classifier data page (hardware vs natural chips, false-positive pool)
 set -euo pipefail
 cd "$(dirname "$0")"
 PORT="${PORT:-8050}"
@@ -33,9 +34,9 @@ else
   sleep 1
 fi
 echo "Dashboard: http://localhost:$PORT"
-PAGE=""; [ "$DATA" = "--boxes" ] && PAGE="boxes.html"; [ "$DATA" = "--labels" ] && PAGE="labels.html"; [ "$DATA" = "--injections" ] && PAGE="injections.html"; [ "$DATA" = "--annotations" ] && PAGE="annotations.html"
+PAGE=""; [ "$DATA" = "--boxes" ] && PAGE="boxes.html"; [ "$DATA" = "--labels" ] && PAGE="labels.html"; [ "$DATA" = "--injections" ] && PAGE="injections.html"; [ "$DATA" = "--annotations" ] && PAGE="annotations.html"; [ "$DATA" = "--classifier" ] && PAGE="classifier.html"
 open "http://localhost:$PORT/$PAGE?v=$(date +%s)" 2>/dev/null || true   # never a stale page from the browser cache
-[ "$DATA" = "--view" ] || [ "$DATA" = "--boxes" ] || [ "$DATA" = "--labels" ] || [ "$DATA" = "--injections" ] || [ "$DATA" = "--annotations" ] && exit 0
+[ "$DATA" = "--view" ] || [ "$DATA" = "--boxes" ] || [ "$DATA" = "--labels" ] || [ "$DATA" = "--injections" ] || [ "$DATA" = "--annotations" ] || [ "$DATA" = "--classifier" ] && exit 0
 
 if [ ! -d "$DATA" ]; then
   echo "No image folder '$DATA'. Download the dataset with:"

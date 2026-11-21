@@ -385,7 +385,7 @@ def build(out, only, recut=False):
                        abs(gy - (int(r["crop_y0"]) + CROP / 2)) < SAME_CROP_PX for r in centres.get(f["frame_id"], [])):
                     continue                              # already listed in a crop of this frame
                 img, x0, y0, (ox, oy), bad = nac_crop(f)
-                note, nbytes = "footprint corners, about ±60 px", CROP * 5064 * 2
+                note, nbytes = "footprint corners, up to ±1300 px (boxes: annotations/README.md)", CROP * 5064 * 2
             else:
                 lat = float(f.get("object_lat") or sites[f["site_id"]]["lat"])
                 lon = float(f.get("object_lon_east") or sites[f["site_id"]]["lon_east"])

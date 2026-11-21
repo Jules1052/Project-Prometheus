@@ -10,17 +10,18 @@ Known human-made objects on the Moon and Mars, plus every orbital frame that cov
 resolution. This is ground truth for Xenarch, an unsupervised anomaly detector trained only on natural terrain:
 these are the places where it *should* raise a flag.
 
-`images/` holds 2048×2048 crops centred on each object, cut from the source frames. Every frame row in the
+`data/artifact-site-images/` (in the repo's `data/`, not in git) holds 2048×2048 crops centred on each object, cut from the source frames. Every frame row in the
 catalog also gives the source frame ID and archive URL.
 
 ## Contents
 
 | File | Rows | One row per |
 |---|---|---|
-| `sites.csv` | 44 | object: coordinates, uncertainty, arrival date, frame counts, best frame |
-| `frames.csv` | 2,298 | object × frame whose footprint contains the object |
+| `catalog.csv` | 4,633 | object × frame: the main table, with the crop and box of each frame (`merge_catalog.py`) |
+| `sites.csv` | 100 | object: coordinates, uncertainty, arrival date, frame counts, best frame |
+| `frames.csv` | 4,576 | object × frame whose footprint contains the object |
 | `mars_mission_frames.csv` | 57 | HiRISE frame containing the Curiosity or Perseverance rover where it was that sol, plus ballast / balance-mass impact zones |
-| `images/` | 257 | 2048×2048 PNG crop centred on an object (`images/metadata.csv`) |
+| `data/artifact-site-images/` | 527 | 2048×2048 PNG crop centred on an object (`metadata.csv` there) |
 | `build_catalog.py` | — | rebuilds the three CSV files (runs inside the Project Prometheus repo) |
 | `download_images.py` | — | cuts the crops (needs `opj_decompress` from OpenJPEG) |
 
@@ -86,7 +87,7 @@ before arrival. Rovers: 40 frames contain Curiosity and 13 contain Perseverance 
 
 ## Images
 
-`images/{moon,mars}/<site_id>/<frame_id>.png` (720 MB): grayscale, 8-bit, each crop stretched from its 0.5–99.5 percentile.
+`data/artifact-site-images/{moon,mars}/<site_id>/<frame_id>.png` (1.4 GB): grayscale, 8-bit, each crop stretched from its 0.5–99.5 percentile.
 Native resolution, no resampling: 1 pixel = `resolution_m_px` metres. Images are in the source frame's own
 orientation: raw NAC geometry for the Moon, map-projected RDR for Mars (north up, except polar-stereographic
 Phoenix frames, where up points to the pole). Polar RDRs are projected with the polar radius (3376.2 km)
@@ -94,16 +95,16 @@ although their labels say 3396.19 km; positions use the radius implied by MAP_RE
 
 | | Moon (LROC NAC) | Mars (HiRISE) |
 |---|---|---|
-| crops | 131 | 126 |
-| `artifact` / `before_arrival` | 127 / 4 | 118 / 8 |
-| objects (own crop or shared) | 38 | 6 (incl. Curiosity rover 38 crops, Perseverance rover 12) |
+| crops | 254 | 273 |
+| `artifact` / `before_arrival` | 232 / 22 | 247 / 26 |
+| objects with a crop of their own | 73 | 22 (incl. Curiosity rover 38 crops, Perseverance rover 12) |
 
-Sun incidence of the 245 `artifact` crops: 0–45° 53, 45–65° 112, 65–80° 42, 80–90° 38. All 44 catalogued
+Sun incidence of the 479 `artifact` crops: 0–45° 112, 45–65° 223, 65–80° 80, 80–90° 64. 99 of the 100 catalogued
 objects appear in at least one crop (`objects_in_crop`). Not cut: 6 HiRISE frames where the object sits at the
 strip edge (32–67% of the crop empty) and, for Phoenix / InSight / the landing sites, frames beyond 12 per site
 (the HiRISE server gives ~57 KB/s); `frames.csv` lists them all.
 
-`images/metadata.csv` (Hugging Face imagefolder):
+`data/artifact-site-images/metadata.csv` (Hugging Face imagefolder):
 
 | Column | Meaning |
 |---|---|
@@ -119,7 +120,9 @@ strip edge (32–67% of the crop empty) and, for Phoenix / InSight / the landing
 **The object is in the crop, but not always at `obj_x, obj_y`.** NAC positions come from ODE footprints rounded
 to 0.01° and HiRISE from each RDR's map projection, so the object can sit 100–300 m from that pixel (Apollo 11
 in M175124932RC: ~220 px; Curiosity in ESP_061961_1750: ~360 px). The 2048 px crop leaves room for that error.
-Exact per-frame positions (image registration) are not done yet.
+The exact positions are the boxes in `annotations/boxes_coco.json`, found by terrain registration between frames
+(`annotations/README.md`). `position_note` "footprint corners" rows said "about ±60 px" until 2026-11-21; the real
+error of the nominal NAC pixel is up to ±1300 px.
 
 Which frames were cut:
 - **Moon:** per object, the sharpest usable frame in each sun-incidence bin (0–45°, 45–65°, 65–80°, 80–90°),
@@ -154,7 +157,7 @@ Which frames were cut:
 Sources of the 56 objects added in October 2026: Moon, the LROC team's anthropogenic-objects table (PDS
 `EXTRAS/SHAPEFILE/ANTHROPOGENIC_OBJECTS`, 2026-08-14) plus Stooke 2017 and two 2026 Luna 9 papers for candidate
 positions (`object` says "candidate"); Mars, the papers and archives named in `coord_source`. Schiaparelli, Zhurong
-and Mars 3 have only the centre of a HiRISE image aimed at them; crops for the new objects are not cut yet.
+and Mars 3 have only the centre of a HiRISE image aimed at them.
 
 Not included (no published position): Luna 13; Apollo 15/17 LM ascent stages; Kaguya, Chandrayaan-1 MIP, Lunar
 Prospector; Chang'e 5/6 ascenders; Curiosity's and Phoenix's heat shields and backshells; Schiaparelli's and

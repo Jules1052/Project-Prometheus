@@ -216,6 +216,18 @@ def build_targets(names, per_category):
 # ── NAC search and download ────────────────────────────────────────────────
 def find_images(lat, lon, suns):
     """One NAC CDR per incidence bin over the point, sharpest and most nadir first, up to `suns`."""
+    cands = nac_candidates(lat, lon)
+    picked = []
+    for lo, hi in INCIDENCE_BINS:
+        inbin = sorted((c for c in cands if lo <= c["inc"] < hi), key=lambda c: (c["res"], c["emi"]))
+        if inbin:
+            picked.append(inbin[0])
+    order = sorted(picked, key=lambda c: -c["inc"] if lat and abs(lat) > 75 else abs(c["inc"] - 55))
+    return order[:suns]
+
+
+def nac_candidates(lat, lon, max_res=2.0, max_emi=25):
+    """Every NAC CDR over the point (ODE), with the point's fractional (sample, line) in it as `uv`."""
     d = 0.01
     dl = min(179, d / max(math.cos(math.radians(lat)), 0.02))
     q = dict(query="product", target="moon", ihid="LRO", iid="LROC", pt="CDRNAC4", results="mf",
@@ -233,19 +245,13 @@ def find_images(lat, lon, suns):
                     re.search(r"\(\(([^()]+)\)\)", p["Footprint_geometry"]).group(1).split(",")]
         except (KeyError, ValueError, AttributeError, StopIteration):
             continue
-        if mres > 2.0 or emi > 25 or len(poly) != 5:
+        if mres > max_res or emi > max_emi or len(poly) != 5:
             continue
         uv = locate(poly, lat, lon)
         if uv:
             cands.append(dict(product=p["Product_name"][:-4], url=url, inc=inc, emi=emi, res=mres,
                               phase=float(p.get("Phase_angle") or "nan"), time=p.get("UTC_start_time", ""), uv=uv))
-    picked = []
-    for lo, hi in INCIDENCE_BINS:
-        inbin = sorted((c for c in cands if lo <= c["inc"] < hi), key=lambda c: (c["res"], c["emi"]))
-        if inbin:
-            picked.append(inbin[0])
-    order = sorted(picked, key=lambda c: -c["inc"] if lat and abs(lat) > 75 else abs(c["inc"] - 55))
-    return order[:suns]
+    return cands
 
 
 def fetch_tiles(c):

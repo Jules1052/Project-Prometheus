@@ -17,8 +17,9 @@ mirrored scenes is).
   .venv/bin/python xenarch_ohrc_dataset.py --upload jules1235813/xenarch   (-> natural-terrain_training/moon_chandrayaan2-ohrc)
 
 Landform: all three mirrored scenes are cratered southern highlands (62-74 S), so the single landform folder is
-`cratered_highlands`; `target` is the scene's product id. incidence / emission / phase are not in the OHRC
-label and are left empty.
+`cratered_highlands`; `target` is the scene's product id. Incidence is not in the OHRC label: it is computed from
+the scene time and the tile centre (xenarch_sun.moon_sun, ~0.1 deg against ODE on LROC NAC); emission / phase stay
+empty. `--fill-sun` fills it into an existing metadata.csv.
 """
 import csv, math, re, sys, time, urllib.request, zipfile
 import xml.etree.ElementTree as ET
@@ -31,6 +32,7 @@ from scipy.interpolate import LinearNDInterpolator
 from xenarch_hf import split_of
 from xenarch_live import LiveRun
 from xenarch_lroc_nac_dataset import HARDWARE, EXCLUDE_KM, MOON_KM_PER_DEG
+from xenarch_sun import moon_sun
 
 MIRROR = ("https://archive.org/download/chandrayaan-2-high-resolution-images-of-the-moon/"
           "Optical%20High%20Resolution%20Camera%20%28OHRC%29/")
@@ -142,7 +144,8 @@ def tiles_of(scene, zpath, out, per_scene, rows, done):
         lat, lon = interp(y0 + TILE / 2, x0 + TILE / 2)
         lon = lon % 360
         rows.append(dict(file_name=name, split=split_of(scene), body="Moon", instrument=INSTRUMENT, landform=LANDFORM,
-                         target=scene, frame_id=scene, lat=f"{lat:.4f}", lon_east=f"{lon:.4f}", incidence_deg="", emission_deg="",
+                         target=scene, frame_id=scene, lat=f"{lat:.4f}", lon_east=f"{lon:.4f}",
+                         incidence_deg=f"{moon_sun(L['utc'], lat, lon)[0]:.2f}", emission_deg="",
                          phase_deg="", resolution_m_px=f"{L['res']:.3f}", utc_start=L["utc"], line0=y0, sample0=x0,
                          source_url=MIRROR + scene + ".zip"))
         kept += 1
@@ -175,6 +178,18 @@ def build(out, per_scene, cache, scenes_from):
     _log(f"Done: {len(rows)} tiles in {out}")
 
 
+def fill_sun(out):
+    """Compute incidence_deg for every row of an existing metadata.csv (sets built before it was computed)."""
+    meta = out / "metadata.csv"
+    rows = list(csv.DictReader(meta.open()))
+    for r in rows:
+        r["incidence_deg"] = f"{moon_sun(r['utc_start'], float(r['lat']), float(r['lon_east']))[0]:.2f}"
+    with meta.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, FIELDS); w.writeheader(); w.writerows(rows)
+    inc = sorted(float(r["incidence_deg"]) for r in rows)
+    _log(f"incidence filled for {len(rows)} tiles: {inc[0]:.1f}-{inc[-1]:.1f} deg")
+
+
 def _arg(name, default):
     return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else default
 
@@ -184,6 +199,8 @@ if __name__ == "__main__":
     if "--upload" in sys.argv:
         import xenarch_hf
         xenarch_hf.publish_terrain("ohrc", out, _arg("--upload", xenarch_hf.REPO)); sys.exit()
+    if "--fill-sun" in sys.argv:
+        fill_sun(out); sys.exit()
     live = LiveRun(__file__, str(out), [f"Scene {k + 1}/{len(SCENES)}: download" for k in range(len(SCENES))] +
                    [f"Scene {k + 1}/{len(SCENES)}: tiles" for k in range(len(SCENES))]) if "--no-live" not in sys.argv else None
     try:
