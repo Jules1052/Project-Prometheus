@@ -45440,5 +45440,1859 @@
     }
    ]
   }
+ },
+ {
+  "kind": "patchcore",
+  "id": "2026-12-04 17:15",
+  "script": "xenarch_mk18_script.py",
+  "data": "data/terrain-fixed-scale/moon",
+  "train_chips": 3317,
+  "test_chips": 6058,
+  "minutes": 20.6,
+  "config": {
+   "chip_size": 256,
+   "backbone": "resnet18 \u00b7 facebook/dinov2-small \u00b7 448 px",
+   "backbone_weights": null,
+   "features": "dino",
+   "sun_bins": null,
+   "bank_size": 30000,
+   "per_chip": 24,
+   "scene_z": 6.0,
+   "smooth_px": 4.0,
+   "w_contrast": 1.0,
+   "w_repeat": 0.0,
+   "hand_weight": 0.0,
+   "val_frac": 0.1,
+   "val_chips": 150,
+   "device": "mps",
+   "body": "moon",
+   "m_px": 1.0,
+   "sun_edges": [],
+   "memory_frac": 1.0
+  },
+  "epochs": [],
+  "patchcore": {
+   "threshold": 0.7444553971290588,
+   "val_chips": 150,
+   "injections": 158,
+   "auroc_obvious": 1.0,
+   "detect_obvious": 1.0,
+   "locate_obvious": 1.0,
+   "auroc_injected": 0.5613283127703894,
+   "detect_injected": 0.22784810126582278,
+   "locate_injected": 0.18354430379746836,
+   "curve": [
+    {
+     "memory": 1000,
+     "auroc_obvious": 1.0,
+     "auroc_injected": 0.5361720878064412
+    },
+    {
+     "memory": 2000,
+     "auroc_obvious": 1.0,
+     "auroc_injected": 0.5303637237622176
+    },
+    {
+     "memory": 5000,
+     "auroc_obvious": 0.9996444444444444,
+     "auroc_injected": 0.5472680660150616
+    },
+    {
+     "memory": 10000,
+     "auroc_obvious": 1.0,
+     "auroc_injected": 0.5523153340810768
+    },
+    {
+     "memory": 20000,
+     "auroc_obvious": 1.0,
+     "auroc_injected": 0.561168082038135
+    },
+    {
+     "memory": 30000,
+     "auroc_obvious": 1.0,
+     "auroc_injected": 0.5613283127703894
+    }
+   ],
+   "per_set": {},
+   "bank_size": 30000,
+   "pool_patches": 79608,
+   "scene_z": 6.0,
+   "scenes": [
+    {
+     "image": "apollo11_lm_M150361817RC.png",
+     "median": 0.43704766035079956,
+     "mad": 0.03598213450742722,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 12.729756355285645,
+      "objects": {
+       "apollo11_lm (high)": {
+        "peak_z": 16.053293228149414,
+        "margin": 3.3235368728637695,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo11_lm"
+    },
+    {
+     "image": "apollo11_lm_M175124932RC.png",
+     "median": 0.49879345297813416,
+     "mad": 0.04691816748810768,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 13.599224090576172,
+      "objects": {
+       "apollo11_lm (high)": {
+        "peak_z": 16.12932014465332,
+        "margin": 2.5300960540771484,
+        "rank": 1
+       },
+       "apollo11_lrrr (medium)": {
+        "peak_z": 8.766357421875,
+        "margin": -4.832866668701172,
+        "rank": 1
+       },
+       "apollo11_pse (medium)": {
+        "peak_z": 10.195340156555176,
+        "margin": -3.403883934020996,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo11_lm"
+    },
+    {
+     "image": "apollo11_lm_M177481212RC.png",
+     "median": 0.4488922357559204,
+     "mad": 0.0385240937931633,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 11.925575256347656,
+      "objects": {
+       "apollo11_lm (high)": {
+        "peak_z": 15.91716194152832,
+        "margin": 3.991586685180664,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo11_lm"
+    },
+    {
+     "image": "apollo12_alsep_M175428601RC.png",
+     "median": 0.49919408559799194,
+     "mad": 0.04617727430296898,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 17.073974609375,
+      "objects": {
+       "apollo12_alsep (high)": {
+        "peak_z": 12.556373596191406,
+        "margin": -4.517601013183594,
+        "rank": 5
+       },
+       "apollo12_lm (high)": {
+        "peak_z": 15.263236045837402,
+        "margin": -1.8107385635375977,
+        "rank": 2
+       },
+       "surveyor3 (high)": {
+        "peak_z": 9.644306182861328,
+        "margin": -7.429668426513672,
+        "rank": 17
+       }
+      }
+     },
+     "split": "validation",
+     "site": "apollo12_alsep"
+    },
+    {
+     "image": "apollo12_alsep_M177785917RC.png",
+     "median": 0.44616082310676575,
+     "mad": 0.04043473558259964,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 13.706188201904297,
+      "objects": {
+       "apollo12_lm (high)": {
+        "peak_z": 13.48729133605957,
+        "margin": -0.21889686584472656,
+        "rank": 2
+       },
+       "apollo12_alsep (medium)": {
+        "peak_z": 5.907464027404785,
+        "margin": -7.798724174499512,
+        "rank": null
+       }
+      }
+     },
+     "split": "validation",
+     "site": "apollo12_alsep"
+    },
+    {
+     "image": "apollo12_lm_M175428601RC.png",
+     "median": 0.4995669722557068,
+     "mad": 0.044139510707387926,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 16.426137924194336,
+      "objects": {
+       "apollo12_alsep (high)": {
+        "peak_z": 9.35706901550293,
+        "margin": -7.069068908691406,
+        "rank": 11
+       },
+       "apollo12_footpaths (high)": {
+        "peak_z": 9.942673683166504,
+        "margin": -6.483464241027832,
+        "rank": 16
+       },
+       "apollo12_footpaths #2 (high)": {
+        "peak_z": 10.91227912902832,
+        "margin": -5.513858795166016,
+        "rank": 5
+       },
+       "apollo12_footpaths #3 (high)": {
+        "peak_z": 8.256335258483887,
+        "margin": -8.16980266571045,
+        "rank": 27
+       },
+       "apollo12_lm (high)": {
+        "peak_z": 16.06159782409668,
+        "margin": -0.36454010009765625,
+        "rank": 2
+       },
+       "surveyor3 (high)": {
+        "peak_z": 10.487981796264648,
+        "margin": -5.9381561279296875,
+        "rank": 12
+       }
+      }
+     },
+     "split": "validation",
+     "site": "apollo12_lm"
+    },
+    {
+     "image": "apollo12_lm_M177785917RC.png",
+     "median": 0.445266455411911,
+     "mad": 0.03993677230311394,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 14.723766326904297,
+      "objects": {
+       "apollo12_lm (high)": {
+        "peak_z": 15.044136047363281,
+        "margin": 0.3203697204589844,
+        "rank": 1
+       }
+      }
+     },
+     "split": "validation",
+     "site": "apollo12_lm"
+    },
+    {
+     "image": "apollo13_sivb_M117677653LC.png",
+     "median": 0.4787355363368988,
+     "mad": 0.046574673370847704,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 11.058472633361816,
+      "objects": {
+       "apollo13_sivb (high)": {
+        "peak_z": 10.846412658691406,
+        "margin": -0.21205997467041016,
+        "rank": 2
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo13_sivb"
+    },
+    {
+     "image": "apollo13_sivb_M140087684LC.png",
+     "median": 0.5879175066947937,
+     "mad": 0.11015160636735916,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 13.617188453674316,
+      "objects": {
+       "apollo13_sivb (high)": {
+        "peak_z": 18.01119041442871,
+        "margin": 4.3940019607543945,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo13_sivb"
+    },
+    {
+     "image": "apollo13_sivb_M160139273LC.png",
+     "median": 0.4326271116733551,
+     "mad": 0.031649979518184664,
+     "tiles": 64,
+     "hardware_check": {
+      "top_natural_z": 16.40369415283203,
+      "objects": {
+       "apollo13_sivb (high)": {
+        "peak_z": 18.46045684814453,
+        "margin": 2.0567626953125,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo13_sivb"
+    },
+    {
+     "image": "apollo13_sivb_M162493915RC.png",
+     "median": 0.4336712658405304,
+     "mad": 0.03225358830524445,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 13.07436466217041,
+      "objects": {
+       "apollo13_sivb (high)": {
+        "peak_z": 13.513010025024414,
+        "margin": 0.4386453628540039,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo13_sivb"
+    },
+    {
+     "image": "apollo14_alsep_M119971387RC.png",
+     "median": 0.4401853382587433,
+     "mad": 0.041805042640695574,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 16.586957931518555,
+      "objects": {
+       "apollo14_lm (high)": {
+        "peak_z": 18.211219787597656,
+        "margin": 1.6242618560791016,
+        "rank": 1
+       },
+       "apollo14_alsep (medium)": {
+        "peak_z": 11.8453369140625,
+        "margin": -4.741621017456055,
+        "rank": 9
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_alsep"
+    },
+    {
+     "image": "apollo14_alsep_M131765772RC.png",
+     "median": 0.45719999074935913,
+     "mad": 0.04507556812597275,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 14.430094718933105,
+      "objects": {
+       "apollo14_lm (high)": {
+        "peak_z": 10.099319458007812,
+        "margin": -4.330775260925293,
+        "rank": 2
+       },
+       "apollo14_alsep (medium)": {
+        "peak_z": 2.522799491882324,
+        "margin": -11.907295227050781,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_alsep"
+    },
+    {
+     "image": "apollo14_alsep_M162426054LC.png",
+     "median": 0.44566065073013306,
+     "mad": 0.04306126640869141,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 11.723873138427734,
+      "objects": {
+       "apollo14_lm (high)": {
+        "peak_z": 11.091569900512695,
+        "margin": -0.6323032379150391,
+        "rank": 3
+       },
+       "apollo14_alsep (medium)": {
+        "peak_z": 8.344318389892578,
+        "margin": -3.3795547485351562,
+        "rank": 7
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_alsep"
+    },
+    {
+     "image": "apollo14_lm_M119971387RC.png",
+     "median": 0.4418853521347046,
+     "mad": 0.043980578647384645,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 15.85797119140625,
+      "objects": {
+       "apollo14_footpaths (high)": {
+        "peak_z": 12.48093032836914,
+        "margin": -3.3770408630371094,
+        "rank": 3
+       },
+       "apollo14_footpaths #2 (high)": {
+        "peak_z": 11.391345977783203,
+        "margin": -4.466625213623047,
+        "rank": 5
+       },
+       "apollo14_lm (high)": {
+        "peak_z": 16.803386688232422,
+        "margin": 0.9454154968261719,
+        "rank": 1
+       },
+       "apollo14_alsep (medium)": {
+        "peak_z": 10.927892684936523,
+        "margin": -4.930078506469727,
+        "rank": 10
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_lm"
+    },
+    {
+     "image": "apollo14_lm_M131765772RC.png",
+     "median": 0.4592062532901764,
+     "mad": 0.04606402920318604,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 12.67202377319336,
+      "objects": {
+       "apollo14_lm (high)": {
+        "peak_z": 9.652935981750488,
+        "margin": -3.019087791442871,
+        "rank": 3
+       },
+       "apollo14_alsep (medium)": {
+        "peak_z": 3.233388662338257,
+        "margin": -9.438635110855103,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_lm"
+    },
+    {
+     "image": "apollo14_lm_M162426054LC.png",
+     "median": 0.44321975111961365,
+     "mad": 0.04269744710756302,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 12.6468505859375,
+      "objects": {
+       "apollo14_lm (high)": {
+        "peak_z": 10.994255065917969,
+        "margin": -1.6525955200195312,
+        "rank": 3
+       },
+       "apollo14_alsep (medium)": {
+        "peak_z": 7.801300048828125,
+        "margin": -4.845550537109375,
+        "rank": 9
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_lm"
+    },
+    {
+     "image": "apollo14_lm_M175388134RC.png",
+     "median": 0.4728168845176697,
+     "mad": 0.03958466158939362,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 18.120502471923828,
+      "objects": {
+       "apollo14_lm (high)": {
+        "peak_z": 14.378271102905273,
+        "margin": -3.7422313690185547,
+        "rank": 4
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_lm"
+    },
+    {
+     "image": "apollo14_lm_ascent_M111721735LC.png",
+     "median": 0.5393062233924866,
+     "mad": 0.05164670454097748,
+     "tiles": 64,
+     "hardware_check": {
+      "top_natural_z": 18.80801010131836,
+      "objects": {
+       "apollo14_lm_ascent (high)": {
+        "peak_z": 13.375981330871582,
+        "margin": -5.432028770446777,
+        "rank": 7
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_lm_ascent"
+    },
+    {
+     "image": "apollo14_sivb_M111762553RC.png",
+     "median": 0.5547828674316406,
+     "mad": 0.08366944150758743,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 14.47199821472168,
+      "objects": {
+       "apollo14_sivb (high)": {
+        "peak_z": 18.772594451904297,
+        "margin": 4.300596237182617,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_sivb"
+    },
+    {
+     "image": "apollo14_sivb_M1139080306RC.png",
+     "median": 0.42781275510787964,
+     "mad": 0.03560674072934151,
+     "tiles": 196,
+     "hardware_check": {
+      "top_natural_z": 19.945629119873047,
+      "objects": {
+       "apollo14_sivb (high)": {
+        "peak_z": 18.769336700439453,
+        "margin": -1.1762924194335938,
+        "rank": 2
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo14_sivb"
+    },
+    {
+     "image": "apollo15_lm_M122184104RC.png",
+     "median": 0.46709033846855164,
+     "mad": 0.04187344269586563,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 20.74385643005371,
+      "objects": {
+       "apollo15_lm (high)": {
+        "peak_z": 24.21844482421875,
+        "margin": 3.474588394165039,
+        "rank": 1
+       },
+       "apollo15_lrrr (high)": {
+        "peak_z": 16.756877899169922,
+        "margin": -3.986978530883789,
+        "rank": 5
+       },
+       "apollo15_lrv_tracks (high)": {
+        "peak_z": 14.777938842773438,
+        "margin": -5.965917587280273,
+        "rank": 7
+       },
+       "apollo15_lrv_tracks #2 (high)": {
+        "peak_z": 16.614070892333984,
+        "margin": -4.129785537719727,
+        "rank": 4
+       },
+       "apollo15_alsep (medium)": {
+        "peak_z": 19.452970504760742,
+        "margin": -1.2908859252929688,
+        "rank": 3
+       },
+       "apollo15_lrv (medium)": {
+        "peak_z": 11.225821495056152,
+        "margin": -9.518034934997559,
+        "rank": 6
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_lm"
+    },
+    {
+     "image": "apollo15_lm_M131623862LC.png",
+     "median": 0.44907689094543457,
+     "mad": 0.03776482002569199,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 9.489202499389648,
+      "objects": {
+       "apollo15_lm (high)": {
+        "peak_z": 10.495935440063477,
+        "margin": 1.0067329406738281,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_lm"
+    },
+    {
+     "image": "apollo15_lm_M162284113RC.png",
+     "median": 0.42581862211227417,
+     "mad": 0.029216759593615534,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 13.385242462158203,
+      "objects": {
+       "apollo15_lm (high)": {
+        "peak_z": 12.652861595153809,
+        "margin": -0.7323808670043945,
+        "rank": 2
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_lm"
+    },
+    {
+     "image": "apollo15_lm_M175252641RC.png",
+     "median": 0.5234406590461731,
+     "mad": 0.04674575732780457,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 15.193382263183594,
+      "objects": {
+       "apollo15_lm (high)": {
+        "peak_z": 17.662296295166016,
+        "margin": 2.468914031982422,
+        "rank": 1
+       },
+       "apollo15_alsep (medium)": {
+        "peak_z": 12.0674467086792,
+        "margin": -3.1259355545043945,
+        "rank": 3
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_lm"
+    },
+    {
+     "image": "apollo15_lrrr_M122184104RC.png",
+     "median": 0.4700163006782532,
+     "mad": 0.042740835563669206,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 21.35540199279785,
+      "objects": {
+       "apollo15_lrrr (high)": {
+        "peak_z": 15.684154510498047,
+        "margin": -5.671247482299805,
+        "rank": 4
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_lrrr"
+    },
+    {
+     "image": "apollo15_lrv_M131623862LC.png",
+     "median": 0.4547508955001831,
+     "mad": 0.04103348659111023,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 10.844049453735352,
+      "objects": {
+       "apollo15_lm (high)": {
+        "peak_z": 11.046170234680176,
+        "margin": 0.20212078094482422,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_lrv"
+    },
+    {
+     "image": "apollo15_lrv_M162284113RC.png",
+     "median": 0.42634350061416626,
+     "mad": 0.03075938740504742,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 13.192365646362305,
+      "objects": {
+       "apollo15_lm (high)": {
+        "peak_z": 12.852303504943848,
+        "margin": -0.34006214141845703,
+        "rank": 2
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_lrv"
+    },
+    {
+     "image": "apollo15_lrv_M175252641LC.png",
+     "median": 0.5077062845230103,
+     "mad": 0.040937783883342745,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 16.173320770263672,
+      "objects": {
+       "apollo15_lrv (high)": {
+        "peak_z": 15.699713706970215,
+        "margin": -0.47360706329345703,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_lrv"
+    },
+    {
+     "image": "apollo15_sivb_M160030722LC.png",
+     "median": 0.42888912558555603,
+     "mad": 0.032479638920555116,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 15.080489158630371,
+      "objects": {
+       "apollo15_sivb (high)": {
+        "peak_z": 24.19968032836914,
+        "margin": 9.11919116973877,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_sivb"
+    },
+    {
+     "image": "apollo15_sivb_M175354355LC.png",
+     "median": 0.4498682916164398,
+     "mad": 0.04044927539063454,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 14.37216567993164,
+      "objects": {
+       "apollo15_sivb (high)": {
+        "peak_z": 19.799137115478516,
+        "margin": 5.426971435546875,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo15_sivb"
+    },
+    {
+     "image": "apollo16_alsep_M175179080LC.png",
+     "median": 0.48240926861763,
+     "mad": 0.05249094845486641,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 13.694637298583984,
+      "objects": {
+       "apollo16_lm (high)": {
+        "peak_z": 15.459921836853027,
+        "margin": 1.765284538269043,
+        "rank": 1
+       },
+       "apollo16_alsep (medium)": {
+        "peak_z": 6.6807541847229,
+        "margin": -7.013883113861084,
+        "rank": null
+       },
+       "apollo16_lrv (medium)": {
+        "peak_z": 12.910319328308105,
+        "margin": -0.7843179702758789,
+        "rank": 2
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo16_alsep"
+    },
+    {
+     "image": "apollo16_lm_M129187331LC.png",
+     "median": 0.4330446422100067,
+     "mad": 0.037306266592273714,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 17.810840606689453,
+      "objects": {
+       "apollo16_lm (high)": {
+        "peak_z": 13.345955848693848,
+        "margin": -4.4648847579956055,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo16_lm"
+    },
+    {
+     "image": "apollo16_lm_M175179080LC.png",
+     "median": 0.4758930206298828,
+     "mad": 0.046982633636722566,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 12.574703216552734,
+      "objects": {
+       "apollo16_lm (high)": {
+        "peak_z": 16.531600952148438,
+        "margin": 3.956897735595703,
+        "rank": 1
+       },
+       "apollo16_lrv_tracks (high)": {
+        "peak_z": 15.086750030517578,
+        "margin": 2.5120468139648438,
+        "rank": 2
+       },
+       "apollo16_alsep (medium)": {
+        "peak_z": 7.786272048950195,
+        "margin": -4.788431167602539,
+        "rank": 6
+       },
+       "apollo16_footpaths (medium)": {
+        "peak_z": 12.871126174926758,
+        "margin": 0.29642295837402344,
+        "rank": 1
+       },
+       "apollo16_lrv (medium)": {
+        "peak_z": 14.826498031616211,
+        "margin": 2.2517948150634766,
+        "rank": 3
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo16_lm"
+    },
+    {
+     "image": "apollo16_lm_M177535538LC.png",
+     "median": 0.44202062487602234,
+     "mad": 0.03390080364180565,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 12.80100154876709,
+      "objects": {
+       "apollo16_lm (high)": {
+        "peak_z": 12.989357948303223,
+        "margin": 0.1883563995361328,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo16_lm"
+    },
+    {
+     "image": "apollo16_sivb_M1458711401RC.png",
+     "median": 0.5324612855911255,
+     "mad": 0.06418806569410324,
+     "tiles": 81,
+     "hardware_check": {
+      "top_natural_z": 15.59537410736084,
+      "objects": {
+       "apollo16_sivb (high)": {
+        "peak_z": 20.087539672851562,
+        "margin": 4.492165565490723,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo16_sivb"
+    },
+    {
+     "image": "apollo16_sivb_M1521941644RC.png",
+     "median": 0.4508425295352936,
+     "mad": 0.05047143133116722,
+     "tiles": 100,
+     "hardware_check": {
+      "top_natural_z": 15.774763107299805,
+      "objects": {
+       "apollo16_sivb (high)": {
+        "peak_z": 15.382183074951172,
+        "margin": -0.3925800323486328,
+        "rank": 2
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo16_sivb"
+    },
+    {
+     "image": "apollo17_lm_M165645700RC.png",
+     "median": 0.44450196623802185,
+     "mad": 0.04452630387378693,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 15.167728424072266,
+      "objects": {
+       "apollo17_lm (high)": {
+        "peak_z": 13.818291664123535,
+        "margin": -1.3494367599487305,
+        "rank": 2
+       },
+       "apollo17_lrv (medium)": {
+        "peak_z": 2.996103286743164,
+        "margin": -12.171625137329102,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo17_lm"
+    },
+    {
+     "image": "apollo17_lm_M172717297RC.png",
+     "median": 0.5135581493377686,
+     "mad": 0.05945307643843651,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 11.60265827178955,
+      "objects": {
+       "apollo17_lm (high)": {
+        "peak_z": 19.513469696044922,
+        "margin": 7.910811424255371,
+        "rank": 1
+       },
+       "apollo17_alsep (medium)": {
+        "peak_z": 9.722609519958496,
+        "margin": -1.8800487518310547,
+        "rank": 13
+       },
+       "apollo17_footpaths (medium)": {
+        "peak_z": 9.838824272155762,
+        "margin": -1.763833999633789,
+        "rank": 2
+       },
+       "apollo17_lrv_tracks (medium)": {
+        "peak_z": 11.804508209228516,
+        "margin": 0.20184993743896484,
+        "rank": 1
+       },
+       "apollo17_lrv_tracks #2 (medium)": {
+        "peak_z": 13.802881240844727,
+        "margin": 2.200222969055176,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo17_lm"
+    },
+    {
+     "image": "apollo17_lrv_M172717297RC.png",
+     "median": 0.520800769329071,
+     "mad": 0.06474064545465469,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 14.948348999023438,
+      "objects": {
+       "apollo17_lm (high)": {
+        "peak_z": 18.969219207763672,
+        "margin": 4.020870208740234,
+        "rank": 1
+       },
+       "apollo17_sep (high)": {
+        "peak_z": 9.643477439880371,
+        "margin": -5.304871559143066,
+        "rank": 9
+       },
+       "apollo17_alsep (medium)": {
+        "peak_z": 9.663247108459473,
+        "margin": -5.285101890563965,
+        "rank": 8
+       },
+       "apollo17_lrv (medium)": {
+        "peak_z": 5.5991129875183105,
+        "margin": -9.349236011505127,
+        "rank": 28
+       }
+      }
+     },
+     "split": "train",
+     "site": "apollo17_lrv"
+    },
+    {
+     "image": "apollo17_sivb_M131731837RC.png",
+     "median": 0.4925236105918884,
+     "mad": 0.052066064195165636,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 7.3626275062561035,
+      "objects": {
+       "apollo17_sivb (high)": {
+        "peak_z": 9.218164443969727,
+        "margin": 1.855536937713623,
+        "rank": 1
+       }
+      }
+     },
+     "split": "validation",
+     "site": "apollo17_sivb"
+    },
+    {
+     "image": "apollo17_sivb_M144701329LC.png",
+     "median": 0.43117964267730713,
+     "mad": 0.0332491646869278,
+     "tiles": 64,
+     "hardware_check": {
+      "top_natural_z": 15.560561180114746,
+      "objects": {
+       "apollo17_sivb (high)": {
+        "peak_z": 19.171894073486328,
+        "margin": 3.611332893371582,
+        "rank": 1
+       }
+      }
+     },
+     "split": "validation",
+     "site": "apollo17_sivb"
+    },
+    {
+     "image": "apollo17_sivb_M157675965LC.png",
+     "median": 0.5191887617111206,
+     "mad": 0.062011382298002245,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 15.378951072692871,
+      "objects": {
+       "apollo17_sivb (high)": {
+        "peak_z": 15.771864891052246,
+        "margin": 0.392913818359375,
+        "rank": 1
+       }
+      }
+     },
+     "split": "validation",
+     "site": "apollo17_sivb"
+    },
+    {
+     "image": "beresheet_M1310536929RC.png",
+     "median": 0.43028101325035095,
+     "mad": 0.03624671207500458,
+     "tiles": 196,
+     "hardware_check": {
+      "top_natural_z": 19.126123428344727,
+      "objects": {
+       "beresheet (high)": {
+        "peak_z": 4.798964500427246,
+        "margin": -14.32715892791748,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "beresheet"
+    },
+    {
+     "image": "beresheet_M1319939555LC.png",
+     "median": 0.44402211904525757,
+     "mad": 0.04127279178930283,
+     "tiles": 196,
+     "hardware_check": {
+      "top_natural_z": 19.805606842041016,
+      "objects": {
+       "beresheet (high)": {
+        "peak_z": 5.103096961975098,
+        "margin": -14.702509880065918,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "beresheet"
+    },
+    {
+     "image": "blue_ghost1_M1495619099RC.png",
+     "median": 0.4623543918132782,
+     "mad": 0.048903527425060274,
+     "tiles": 144,
+     "hardware_check": {
+      "top_natural_z": 12.995871543884277,
+      "objects": {
+       "blue_ghost1 (high)": {
+        "peak_z": 10.37879753112793,
+        "margin": -2.6170740127563477,
+        "rank": 6
+       }
+      }
+     },
+     "split": "validation",
+     "site": "blue_ghost1"
+    },
+    {
+     "image": "blue_ghost1_M1512007984RC.png",
+     "median": 0.4589536190032959,
+     "mad": 0.04475776733590126,
+     "tiles": 121,
+     "hardware_check": {
+      "top_natural_z": 9.608255386352539,
+      "objects": {
+       "blue_ghost1 (high)": {
+        "peak_z": 9.788962364196777,
+        "margin": 0.18070697784423828,
+        "rank": 1
+       }
+      }
+     },
+     "split": "validation",
+     "site": "blue_ghost1"
+    },
+    {
+     "image": "blue_ghost1_M1534265940LC.png",
+     "median": 0.5728804469108582,
+     "mad": 0.07743338005376815,
+     "tiles": 100,
+     "hardware_check": {
+      "top_natural_z": 10.861736297607422,
+      "objects": {
+       "blue_ghost1 (high)": {
+        "peak_z": 5.033344268798828,
+        "margin": -5.828392028808594,
+        "rank": null
+       }
+      }
+     },
+     "split": "validation",
+     "site": "blue_ghost1"
+    },
+    {
+     "image": "chandrayaan2_vikram_M1332771378LC.png",
+     "median": 0.4524778723716736,
+     "mad": 0.030807108373770715,
+     "tiles": 100,
+     "hardware_check": {
+      "top_natural_z": 17.68508529663086,
+      "objects": {
+       "chandrayaan2_vikram (high)": {
+        "peak_z": 3.132215738296509,
+        "margin": -14.55286955833435,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "chandrayaan2_vikram"
+    },
+    {
+     "image": "chandrayaan3_pragyan_M1468784668RC.png",
+     "median": 0.4384174346923828,
+     "mad": 0.03730122999979019,
+     "tiles": 169,
+     "hardware_check": {
+      "top_natural_z": 11.250320434570312,
+      "objects": {
+       "chandrayaan3_vikram (high)": {
+        "peak_z": 9.80875015258789,
+        "margin": -1.4415702819824219,
+        "rank": 6
+       }
+      }
+     },
+     "split": "train",
+     "site": "chandrayaan3_pragyan"
+    },
+    {
+     "image": "chandrayaan3_vikram_M1450039289RC.png",
+     "median": 0.4794214367866516,
+     "mad": 0.04119847224784851,
+     "tiles": 121,
+     "hardware_check": {
+      "top_natural_z": 10.128499031066895,
+      "objects": {
+       "chandrayaan3_vikram (high)": {
+        "peak_z": 8.062714576721191,
+        "margin": -2.065784454345703,
+        "rank": 11
+       }
+      }
+     },
+     "split": "train",
+     "site": "chandrayaan3_vikram"
+    },
+    {
+     "image": "chandrayaan3_vikram_M1468784668RC.png",
+     "median": 0.4384174346923828,
+     "mad": 0.03730122999979019,
+     "tiles": 169,
+     "hardware_check": {
+      "top_natural_z": 11.250320434570312,
+      "objects": {
+       "chandrayaan3_vikram (high)": {
+        "peak_z": 9.80875015258789,
+        "margin": -1.4415702819824219,
+        "rank": 6
+       }
+      }
+     },
+     "split": "train",
+     "site": "chandrayaan3_vikram"
+    },
+    {
+     "image": "change1_M126588566LC.png",
+     "median": 0.5647435188293457,
+     "mad": 0.059444105939397814,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 15.377693176269531,
+      "objects": {
+       "change1 (high)": {
+        "peak_z": 12.786598205566406,
+        "margin": -2.591094970703125,
+        "rank": 3
+       }
+      }
+     },
+     "split": "train",
+     "site": "change1"
+    },
+    {
+     "image": "change5t1_booster_M1469915143LC.png",
+     "median": 0.42114463448524475,
+     "mad": 0.02965317362679005,
+     "tiles": 196,
+     "hardware_check": {
+      "top_natural_z": 13.091238021850586,
+      "objects": {
+       "change5t1_booster (high)": {
+        "peak_z": 7.1842522621154785,
+        "margin": -5.906985759735107,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "change5t1_booster"
+    },
+    {
+     "image": "change5t1_booster_M1492163449RC.png",
+     "median": 0.5598371028900146,
+     "mad": 0.05261939273906708,
+     "tiles": 144,
+     "hardware_check": {
+      "top_natural_z": 11.503633499145508,
+      "objects": {
+       "change5t1_booster (high)": {
+        "peak_z": 10.707174301147461,
+        "margin": -0.7964591979980469,
+        "rank": 3
+       }
+      }
+     },
+     "split": "train",
+     "site": "change5t1_booster"
+    },
+    {
+     "image": "change5t1_booster_M1528452693LC.png",
+     "median": 0.43463435769081116,
+     "mad": 0.035011610703001024,
+     "tiles": 196,
+     "hardware_check": {
+      "top_natural_z": 16.126964569091797,
+      "objects": {
+       "change5t1_booster (high)": {
+        "peak_z": 8.236246109008789,
+        "margin": -7.890718460083008,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "change5t1_booster"
+    },
+    {
+     "image": "hakuto_r2_M1514726961LC.png",
+     "median": 0.4930596351623535,
+     "mad": 0.05419688181711197,
+     "tiles": 81,
+     "hardware_check": {
+      "top_natural_z": 17.042226791381836,
+      "objects": {
+       "hakuto_r2 (high)": {
+        "peak_z": 4.567722797393799,
+        "margin": -12.474503993988037,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "hakuto_r2"
+    },
+    {
+     "image": "hakuto_r2_M1517068228RC.png",
+     "median": 0.5185315608978271,
+     "mad": 0.054343401209840776,
+     "tiles": 81,
+     "hardware_check": {
+      "top_natural_z": 17.84474754333496,
+      "objects": {
+       "hakuto_r2 (high)": {
+        "peak_z": 4.553189277648926,
+        "margin": -13.291558265686035,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "hakuto_r2"
+    },
+    {
+     "image": "longjiang2_M1457504014LC.png",
+     "median": 0.47828638553619385,
+     "mad": 0.036281089053878786,
+     "tiles": 121,
+     "hardware_check": {
+      "top_natural_z": 15.746198654174805,
+      "objects": {
+       "longjiang2 (high)": {
+        "peak_z": 1.8994054794311523,
+        "margin": -13.846793174743652,
+        "rank": null
+       }
+      }
+     },
+     "split": "validation",
+     "site": "longjiang2"
+    },
+    {
+     "image": "longjiang2_M1459847808LC.png",
+     "median": 0.6161599159240723,
+     "mad": 0.067347462044487,
+     "tiles": 121,
+     "hardware_check": {
+      "top_natural_z": 15.349181175231934,
+      "objects": {
+       "longjiang2 (high)": {
+        "peak_z": 6.121760845184326,
+        "margin": -9.227420330047607,
+        "rank": null
+       }
+      }
+     },
+     "split": "validation",
+     "site": "longjiang2"
+    },
+    {
+     "image": "ranger7_M1213206660LC.png",
+     "median": 0.49848827719688416,
+     "mad": 0.05007535846663475,
+     "tiles": 169,
+     "hardware_check": {
+      "top_natural_z": 14.048362731933594,
+      "objects": {
+       "ranger7 (high)": {
+        "peak_z": 14.131745338439941,
+        "margin": 0.08338260650634766,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "ranger7"
+    },
+    {
+     "image": "ranger7_M132963565RC.png",
+     "median": 0.520872175693512,
+     "mad": 0.07381914065910339,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 7.8395843505859375,
+      "objects": {
+       "ranger7 (high)": {
+        "peak_z": 6.2838897705078125,
+        "margin": -1.555694580078125,
+        "rank": 12
+       }
+      }
+     },
+     "split": "train",
+     "site": "ranger7"
+    },
+    {
+     "image": "ranger7_M153014430LC.png",
+     "median": 0.5373024344444275,
+     "mad": 0.05082336323095322,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 13.850948333740234,
+      "objects": {
+       "ranger7 (high)": {
+        "peak_z": 10.89651870727539,
+        "margin": -2.9544296264648438,
+        "rank": 2
+       }
+      }
+     },
+     "split": "train",
+     "site": "ranger7"
+    },
+    {
+     "image": "ranger9_M1157771103LC.png",
+     "median": 0.4134417474269867,
+     "mad": 0.02709097856415272,
+     "tiles": 196,
+     "hardware_check": {
+      "top_natural_z": 13.24093246459961,
+      "objects": {
+       "ranger9 (high)": {
+        "peak_z": 8.807867050170898,
+        "margin": -4.433065414428711,
+        "rank": 30
+       }
+      }
+     },
+     "split": "train",
+     "site": "ranger9"
+    },
+    {
+     "image": "ranger9_M117507817LC.png",
+     "median": 0.4402177929878235,
+     "mad": 0.033287583605775835,
+     "tiles": 169,
+     "hardware_check": {
+      "top_natural_z": 10.670147895812988,
+      "objects": {
+       "ranger9 (high)": {
+        "peak_z": 7.007585525512695,
+        "margin": -3.662562370300293,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "ranger9"
+    },
+    {
+     "image": "ranger9_M129302602RC.png",
+     "median": 0.425570011138916,
+     "mad": 0.029451469646224977,
+     "tiles": 64,
+     "hardware_check": {
+      "top_natural_z": 13.096650123596191,
+      "objects": {
+       "ranger9 (high)": {
+        "peak_z": 19.66883087158203,
+        "margin": 6.57218074798584,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "ranger9"
+    },
+    {
+     "image": "ranger9_M157607994RC.png",
+     "median": 0.5000962018966675,
+     "mad": 0.04922347025705338,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 14.147157669067383,
+      "objects": {
+       "ranger9 (high)": {
+        "peak_z": 14.643224716186523,
+        "margin": 0.4960670471191406,
+        "rank": 1
+       }
+      }
+     },
+     "split": "train",
+     "site": "ranger9"
+    },
+    {
+     "image": "slim_M1460739214LC.png",
+     "median": 0.6135051250457764,
+     "mad": 0.07981971906257629,
+     "tiles": 100,
+     "hardware_check": {
+      "top_natural_z": 26.693044662475586,
+      "objects": {
+       "slim (high)": {
+        "peak_z": 9.004570007324219,
+        "margin": -17.688474655151367,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "slim"
+    },
+    {
+     "image": "slim_M1467772940RC.png",
+     "median": 0.5324649214744568,
+     "mad": 0.04711704211069107,
+     "tiles": 100,
+     "hardware_check": {
+      "top_natural_z": 9.307477951049805,
+      "objects": {
+       "slim (high)": {
+        "peak_z": 5.795539855957031,
+        "margin": -3.5119380950927734,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "slim"
+    },
+    {
+     "image": "smart1_M116616327LC.png",
+     "median": 0.5160714983940125,
+     "mad": 0.07716327415538787,
+     "tiles": 196,
+     "hardware_check": {
+      "top_natural_z": 7.174173355102539,
+      "objects": {
+       "smart1 (high)": {
+        "peak_z": 4.58516788482666,
+        "margin": -2.589005470275879,
+        "rank": null
+       }
+      }
+     },
+     "split": "validation",
+     "site": "smart1"
+    },
+    {
+     "image": "smart1_M1310994655RC.png",
+     "median": 0.4831479489803314,
+     "mad": 0.050749885605106355,
+     "tiles": 64,
+     "hardware_check": {
+      "top_natural_z": 19.60563850402832,
+      "objects": {
+       "smart1 (high)": {
+        "peak_z": 14.86640739440918,
+        "margin": -4.739231109619141,
+        "rank": 2
+       }
+      }
+     },
+     "split": "validation",
+     "site": "smart1"
+    },
+    {
+     "image": "smart1_M1379120630LC.png",
+     "median": 0.4532894492149353,
+     "mad": 0.035605634318122865,
+     "tiles": 100,
+     "hardware_check": {
+      "top_natural_z": 14.46827507019043,
+      "objects": {
+       "smart1 (high)": {
+        "peak_z": 10.579944610595703,
+        "margin": -3.8883304595947266,
+        "rank": 30
+       }
+      }
+     },
+     "split": "validation",
+     "site": "smart1"
+    },
+    {
+     "image": "smart1_M140210394LC.png",
+     "median": 0.5471324920654297,
+     "mad": 0.045133053080568315,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 17.102975845336914,
+      "objects": {
+       "smart1 (high)": {
+        "peak_z": 20.354656219482422,
+        "margin": 3.251680374145508,
+        "rank": 1
+       }
+      }
+     },
+     "split": "validation",
+     "site": "smart1"
+    },
+    {
+     "image": "surveyor3_M175428601RC.png",
+     "median": 0.5061135292053223,
+     "mad": 0.04665486769510269,
+     "tiles": 36,
+     "hardware_check": {
+      "top_natural_z": 12.70353889465332,
+      "objects": {
+       "apollo12_alsep (high)": {
+        "peak_z": 10.490665435791016,
+        "margin": -2.2128734588623047,
+        "rank": 2
+       },
+       "apollo12_lm (high)": {
+        "peak_z": 17.158842086791992,
+        "margin": 4.455303192138672,
+        "rank": 1
+       },
+       "surveyor3 (high)": {
+        "peak_z": 11.151287078857422,
+        "margin": -1.5522518157958984,
+        "rank": 4
+       }
+      }
+     },
+     "split": "validation",
+     "site": "surveyor3"
+    },
+    {
+     "image": "surveyor6_M152885739LC.png",
+     "median": 0.47585368156433105,
+     "mad": 0.03993438811732292,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 14.138721466064453,
+      "objects": {
+       "surveyor6_retrorocket (high)": {
+        "peak_z": 4.287650108337402,
+        "margin": -9.85107135772705,
+        "rank": null
+       },
+       "surveyor6 (medium)": {
+        "peak_z": 4.173361778259277,
+        "margin": -9.965359687805176,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "surveyor6"
+    },
+    {
+     "image": "surveyor6_retrorocket_M152885739LC.png",
+     "median": 0.4768747091293335,
+     "mad": 0.039633619354496004,
+     "tiles": 49,
+     "hardware_check": {
+      "top_natural_z": 11.421950340270996,
+      "objects": {
+       "surveyor6_retrorocket (high)": {
+        "peak_z": 5.501977443695068,
+        "margin": -5.919972896575928,
+        "rank": null
+       }
+      }
+     },
+     "split": "train",
+     "site": "surveyor6_retrorocket"
+    }
+   ],
+   "reused_bank": true,
+   "hardware_summary": {
+    "scenes": 76,
+    "rank1": 0.4342105263157895,
+    "top3": 0.6578947368421053,
+    "top15": 0.7631578947368421,
+    "margin_pos": 0.40789473684210525,
+    "median_margin": -0.6823420524597168,
+    "sites": 34,
+    "rank1_by_site": 0.3872549019607843,
+    "top3_by_site": 0.590686274509804,
+    "validation_locations": {
+     "scenes": 17,
+     "rank1": 0.4117647058823529,
+     "top3": 0.6470588235294118,
+     "top15": 0.7058823529411765,
+     "margin_pos": 0.4117647058823529,
+     "median_margin": -0.36454010009765625,
+     "sites": 7,
+     "rank1_by_site": 0.4404761904761904,
+     "top3_by_site": 0.6904761904761906
+    }
+   }
+  },
+  "heatmaps": [],
+  "performance": {
+   "anomalies": 2201,
+   "high_confidence": 667,
+   "mean_confidence": 0.4073216374269006,
+   "top": [
+    {
+     "chip": "slim_M1460739214LC \u00b7 y715 x135",
+     "score": 0.7701087594032288,
+     "scene_z": 26.693044662475586,
+     "confidence": 0.9733333333333334,
+     "anomaly": true,
+     "hotspot": [
+      715,
+      135
+     ],
+     "why": {
+      "gradient": 2.0963785648345947,
+      "edge_sharpness": 1.1694204807281494,
+      "contrast": 1.7218981981277466,
+      "edge_straightness": -0.9960280060768127
+     }
+    },
+    {
+     "chip": "apollo15_lm_M122184104RC \u00b7 y542 x806",
+     "score": 0.9738628268241882,
+     "scene_z": 24.21844482421875,
+     "confidence": 1.0,
+     "anomaly": true,
+     "hotspot": [
+      542,
+      806
+     ],
+     "why": {
+      "gradient": 3.4248158931732178,
+      "edge_sharpness": 3.3988404273986816,
+      "contrast": 3.1544506549835205,
+      "edge_straightness": -0.2487419843673706
+     }
+    },
+    {
+     "chip": "apollo15_sivb_M160030722LC \u00b7 y475 x578",
+     "score": 0.7941442131996155,
+     "scene_z": 24.19968032836914,
+     "confidence": 0.98,
+     "anomaly": true,
+     "hotspot": [
+      475,
+      578
+     ],
+     "why": {
+      "gradient": 4.198770999908447,
+      "edge_sharpness": 3.45918869972229,
+      "contrast": 4.412203788757324,
+      "edge_straightness": -1.600594401359558
+     }
+    },
+    {
+     "chip": "slim_M1460739214LC \u00b7 y674 x154",
+     "score": 0.6775259375572205,
+     "scene_z": 24.019559860229492,
+     "confidence": 0.8333333333333334,
+     "anomaly": true,
+     "hotspot": [
+      674,
+      154
+     ],
+     "why": {
+      "gradient": 1.9981144666671753,
+      "edge_sharpness": 1.9289000034332275,
+      "contrast": 1.6961880922317505,
+      "edge_straightness": -0.2834652364253998
+     }
+    },
+    {
+     "chip": "slim_M1460739214LC \u00b7 y657 x21",
+     "score": 0.6031008958816528,
+     "scene_z": 23.817354202270508,
+     "confidence": 0.5533333333333333,
+     "anomaly": true,
+     "hotspot": [
+      657,
+      21
+     ],
+     "why": {
+      "gradient": -0.29867368936538696,
+      "edge_sharpness": -0.14035235345363617,
+      "contrast": -0.47760117053985596,
+      "edge_straightness": -2.2671403884887695
+     }
+    },
+    {
+     "chip": "slim_M1460739214LC \u00b7 y726 x94",
+     "score": 0.6945996284484863,
+     "scene_z": 22.91654396057129,
+     "confidence": 0.8866666666666667,
+     "anomaly": true,
+     "hotspot": [
+      726,
+      94
+     ],
+     "why": {
+      "gradient": 1.1236623525619507,
+      "edge_sharpness": 0.7709866762161255,
+      "contrast": 1.1601375341415405,
+      "edge_straightness": -0.4212169647216797
+     }
+    },
+    {
+     "chip": "slim_M1460739214LC \u00b7 y1071 x196",
+     "score": 0.7107313275337219,
+     "scene_z": 22.432571411132812,
+     "confidence": 0.9266666666666666,
+     "anomaly": true,
+     "hotspot": [
+      1071,
+      196
+     ],
+     "why": {
+      "gradient": -0.22300192713737488,
+      "edge_sharpness": 0.049186863005161285,
+      "contrast": 0.07570268213748932,
+      "edge_straightness": 0.22887079417705536
+     }
+    },
+    {
+     "chip": "apollo15_lrrr_M122184104RC \u00b7 y516 x952",
+     "score": 0.9210156202316284,
+     "scene_z": 21.35540199279785,
+     "confidence": 1.0,
+     "anomaly": true,
+     "hotspot": [
+      516,
+      952
+     ],
+     "why": {
+      "gradient": 3.1931514739990234,
+      "edge_sharpness": 3.0570616722106934,
+      "contrast": 3.0322425365448,
+      "edge_straightness": -0.4808083176612854
+     }
+    },
+    {
+     "chip": "apollo15_lm_M122184104RC \u00b7 y560 x758",
+     "score": 0.9999921321868896,
+     "scene_z": 20.74385643005371,
+     "confidence": 1.0,
+     "anomaly": true,
+     "hotspot": [
+      560,
+      758
+     ],
+     "why": {
+      "gradient": 1.5927678346633911,
+      "edge_sharpness": 1.1003998517990112,
+      "contrast": 1.6059975624084473,
+      "edge_straightness": -0.1649859994649887
+     }
+    },
+    {
+     "chip": "smart1_M140210394LC \u00b7 y451 x451",
+     "score": 0.863067626953125,
+     "scene_z": 20.354656219482422,
+     "confidence": 0.9933333333333333,
+     "anomaly": true,
+     "hotspot": [
+      451,
+      451
+     ],
+     "why": {
+      "gradient": 1.40528404712677,
+      "edge_sharpness": 1.2318899631500244,
+      "contrast": 1.8392283916473389,
+      "edge_straightness": 1.1389695405960083
+     }
+    }
+   ]
+  }
  }
 ]

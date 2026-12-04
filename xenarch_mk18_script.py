@@ -17,7 +17,7 @@ Usage:
     python xenarch_mk18_script.py [--data DIR] [--test DIR] [--bank 30000] [--per-chip 24] [--hand 0]
                                   [--scene-z 6] [--reuse] [--backbone PATH]
                                   [--features base|l1l2|up2] [--sun-bins auto|E1,E2] [--classifier PATH|auto]
-                                  [--heatmap-dir DIR] [--memory-frac 0.5]
+                                  [--heatmap-dir DIR] [--memory-frac 0.5] [--smooth-px 4 --contrast 1 --repeat 0]
 
     --data    one image folder, or several separated by commas (searched recursively). Each folder is split
               on its own, by source image (tiles of one image/observation never straddle memory and validation):
@@ -41,6 +41,10 @@ Usage:
               check ranks hotspots both ways
     --memory-frac build the memory from this random share of the memory frames (whole frames; validation, injections
               and test unchanged): a learning curve, to see whether more natural terrain would help
+    --smooth-px / --contrast / --repeat  hotspots are ranked on the scene z smoothed by this Gaussian (px) plus the cue maps
+              of xenarch_mk18_cues.py with these weights (contrast: bright body + black shadow down-sun; repeat: a line or two
+              parallel lines). Picked by xenarch_mk18_tune.py; Moon best: --features dino --smooth-px 4 --contrast 1. Only the
+              test scenes use them: the chip-level validation (AUROC) is PatchCore alone. 0 = off (default)
     --heatmap-dir write the scene heatmaps there instead of dashboard/heatmaps + results/mk18 (for big test sets)
 
     Validation: held-out natural chips from images the memory never saw, (a) with an obvious lander-sized block
@@ -584,15 +588,20 @@ def _why(scorer, arr, cy, cx):
 
 
 def detect(scorer, image_path, clean_sorted, out_png, scene_z=6.0, n_peaks=30, spacing=40, inc=None, clf=None,
-           m_px=None, truth=None):
+           m_px=None, truth=None, mix=None):
     """Score half-overlapping chips of a test image and stitch a heatmap from each chip's interior
     (border patches never count: they see padding, not terrain). Hotspots are ranked against the
     rest of the same scene — robust z = (score - scene median) / MAD — one per 80-px neighbourhood,
     so a different camera or resolution doesn't make the whole image look anomalous.
-    inc: the scene's solar incidence (sun bank) · clf: hotspot classifier, adds p_hardware to every hotspot."""
+    inc: the scene's solar incidence (sun bank) · clf: hotspot classifier, adds p_hardware to every hotspot ·
+    mix: {body, smooth_px, w_contrast, w_repeat, lat}: the scene z is smoothed and the cue maps of xenarch_mk18_cues are
+    added (--smooth-px, --contrast, --repeat; weights from xenarch_mk18_tune.py) before hotspots are ranked."""
     arr = load_gray(image_path)
     h, w = arr.shape
     heat, z, med, mad, n_tiles = scene_heat(scorer, arr, inc)
+    if mix and (mix["smooth_px"] or mix["w_contrast"] or mix["w_repeat"]):
+        from xenarch_mk18_cues import mix_scene_z
+        z = mix_scene_z(z, arr, mix["body"], m_px, mix["smooth_px"], mix["w_contrast"], mix["w_repeat"], mix.get("lat"), inc)
     valid = np.isfinite(heat)
     rows = []
     for cy, cx in scene_peaks(z, n_peaks, spacing):
@@ -783,6 +792,9 @@ def main(live=None):
         "bank_size": _arg("--bank", 30000, int),
         "per_chip": _arg("--per-chip", 24, int),
         "scene_z": _arg("--scene-z", 6.0, float),       # flag hotspots this many σ above their own scene
+        "smooth_px": _arg("--smooth-px", 0.0, float),    # scene z smoothing before ranking (xenarch_mk18_tune.py)
+        "w_contrast": _arg("--contrast", 0.0, float),    # weight of the contrast cue (bright body + shadow down-sun)
+        "w_repeat": _arg("--repeat", 0.0, float),        # weight of the repeat cue (line / parallel lines: tracks)
         "hand_weight": _arg("--hand", 0.0, float),       # 0: validation showed they hurt (0.922 -> 0.869 -> 0.793)
         "val_frac": 0.10,
         "val_chips": 150,
@@ -908,6 +920,10 @@ def main(live=None):
     run_id = started.strftime("%Y-%m-%d %H:%M")
     rows, heatmaps, scenes = [], [], []
     truth, scene_info = read_truth(test_dir)
+    site_lats = {}
+    if config["w_contrast"]:                                       # sun azimuth of each scene: latitude + incidence + shading
+        from xenarch_mk18_cues import site_lat
+        site_lats = site_lat()
     tests = sorted(q for q in Path(test_dir).glob("*") if q.suffix.lower() in EXTS)
     if live:
         live.step("Scanning test images")
@@ -920,8 +936,10 @@ def main(live=None):
         name = f"mk18_{started:%Y%m%d_%H%M%S}_{p.stem.replace(' ', '_')}.png"
         heat_dir = Path(_arg("--heatmap-dir", Path("dashboard") / "heatmaps"))
         heat_dir.mkdir(parents=True, exist_ok=True)
+        mix = {"body": body, "smooth_px": config["smooth_px"], "w_contrast": config["w_contrast"],
+               "w_repeat": config["w_repeat"], "lat": site_lats.get(info.get("site_id"))}
         found, scene = detect(scorer, p, clean_sorted, heat_dir / name, config["scene_z"],
-                              inc=s_inc, clf=clf, m_px=s_mpx, truth=truth or None)
+                              inc=s_inc, clf=clf, m_px=s_mpx, truth=truth or None, mix=mix)
         scene["split"] = info.get("split", "")
         scene["site"] = info.get("site_id", "")
         rows += found

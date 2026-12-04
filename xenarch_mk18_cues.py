@@ -104,6 +104,21 @@ def scene_cues(arr, sun_az_deg, m_px, valid=None):
     return {k: robust_z(v, valid) for k, v in out.items()}
 
 
+def mix_scene_z(z, arr, body, m_px, smooth_px=0.0, w_contrast=0.0, w_repeat=0.0, lat=None, incidence=None):
+    """The scene z Mk18 ranks hotspots on, mixed as xenarch_mk18_tune.py chose: PatchCore z smoothed (Gaussian, px) and
+    re-normalised over the valid pixels, plus the cue maps with their weights. Invalid pixels (-inf) stay invalid."""
+    valid = np.isfinite(z)
+    out = np.where(valid, z, 0.0).astype(np.float32)
+    if smooth_px:
+        out = ndimage.gaussian_filter(out, smooth_px) / np.maximum(ndimage.gaussian_filter(valid.astype(np.float32), smooth_px), 1e-3)
+        out = robust_z(out, valid)
+    if w_contrast or w_repeat:
+        az = scene_sun(arr, body, lat, incidence) if w_contrast else None
+        cues = scene_cues(arr, az, m_px)
+        out = out + w_contrast * cues.get("contrast", 0.0) + w_repeat * cues["repeat"]
+    return np.where(valid, out, -np.inf)
+
+
 def site_lat():
     """{site_id: latitude} from the artifact-site catalog (for the geometric sun azimuth)."""
     return {r["site_id"]: float(r["lat"]) for r in csv.DictReader(SITES.open()) if r.get("lat")}
