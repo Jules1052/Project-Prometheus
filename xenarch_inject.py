@@ -20,10 +20,12 @@ compares; report in realism_report.csv, side by side in contact-sheets/real-vs-m
                 and its body saturates at DN 255, and so do these. Everything is composited in radiance, blurred,
                 then clipped, like a camera.
   shadows       swept from each part at its own height, so they taper and detach like real ones, and bent over the terrain
-                (relief from the tile's shading). Soft edge, dark centre, a little terrain and noise inside: edge width and inside
-                DN are measured on real hardware and natural shadows, and reported by --realism.
-  bodies        parts of different albedo with fine facets and glints, brightness rolling off below saturation, edges as soft
-                as real ones (saturated share, body DN and edge width are reported by --realism).
+                (relief from the tile's shading). Soft edge, black centre: the core lies below the stretch's black point, so after
+                the camera's blur and the 8-bit clip it sits at DN 0 like real hardware shadows (inside DN 0-4, 50-80 % at zero).
+  bodies        parts of different albedo with fine facets and glints, brightness rolling off toward a top that may pass 255,
+                so bodies saturate as often as real ones (Moon ~35-45 %, Mars ~2-10 % of the body; --realism reports it).
+                Until 2026-12 objects were rendered softer than real hardware on purpose (grey shadows, no saturation);
+                the injected AUROC of runs before that date is not comparable.
   camera        blur measured on each tile's sharpest edges (LROC ~0.69 px, HiRISE ~0.52 px), the tile's noise.
   sun           azimuth from the tile's latitude and incidence (+ Mars season), up to the four mirror images a
                 raw frame allows, picked with the tile's shading. Shading and geometry agree: median 5 deg (Moon),
@@ -70,12 +72,14 @@ SITES = HERE / "artifact-site-catalog/sites.csv"
 CAMERA = {"Moon": "LROC NAC", "Mars": "HiRISE RED"}
 # measured on real hardware and natural shadows: shadow edge 10-90 % Moon 3.9 / 3.2 px, Mars 2.8 / 3.0 px; body edge Moon 1.9, Mars 2.4 px;
 # body brightness over the ground Moon ~90, Mars ~120 DN; shadow tips p90 Moon 31, Mars 28 px
-SHADOW_FLOOR_MIN = {"Moon": 4.0, "Mars": 2.0}                     # DN: added shadows are never darker than this, see natural_floor
-SHADOW_SOFT_PX = {"Moon": (1.4, 2.2), "Mars": (0.9, 1.6)}         # edge blur beyond the camera's: rough ground, scattered light
-SHADOW_CORE = 0.65                                                # blurred coverage above this counts as full shadow: soft edge, dark centre
-SHADOW_TEXTURE = (0.1, 0.25)                                      # how much of the terrain still shows inside a shadow
+SHADOW_BELOW_BLACK = {"Moon": (0.1, 0.4), "Mars": (0.4, 0.9)}     # shadow core below the stretch's black, as a share of the ground DN: blurred
+                                                                  # and then clipped like a camera, it stays flat at DN 0 as real ones do
+SHADOW_SOFT_PX = {"Moon": (2.0, 3.0), "Mars": (1.2, 2.0)}         # edge blur beyond the camera's: rough ground, scattered light
+SHADOW_CORE = 0.5                                                 # blurred coverage above this counts as full shadow: soft edge, dark centre
+SHADOW_TEXTURE = (0.0, 0.06)                                      # how much of the terrain still shows inside a shadow (real: almost none)
 BODY_SOFT_PX = {"Moon": (0.3, 0.6), "Mars": (0.6, 1.0)}           # the same for the bright body
-BODY_CONTRAST_DN = {"Moon": (110.0, 200.0), "Mars": (80.0, 170.0)} # how far above the ground bright parts can go, rolling off
+BODY_CONTRAST_DN = {"Moon": (240.0, 380.0), "Mars": (90.0, 230.0)} # how far above the ground bright parts can go, rolling off
+BODY_CAP_DN = 480.0                                               # ground + that may pass 255: real bodies saturate (Moon ~40 %, Mars ~10 % of pixels)
 ANNOTATION = "annotation-synthetic-injection"                     # folder and file suffix of the per-image COCO files
 CATEGORIES = ["lander", "rover", "habitat", "power", "surface-experiment", "landing-hardware", "impact-crater"]
 ALBEDO_SD, SLOPE_SD = {"Moon": 0.05, "Mars": 0.08}, {"Moon": 0.10, "Mars": 0.08}   # natural terrain, for radiance_scale
@@ -258,15 +262,16 @@ def to_dn(rad, base, floor, u, top):
 
 
 def body_top(body, level, rng):
-    """How far above the ground bright parts can go: they roll off before saturating, even on bright terrain."""
-    return min(rng.uniform(*BODY_CONTRAST_DN[body]), max(40.0, 250.0 - level))
+    """How far above the ground bright parts can go: they roll off toward ground + top, which may pass 255 and clip,
+    as real hardware does."""
+    return min(rng.uniform(*BODY_CONTRAST_DN[body]), max(40.0, BODY_CAP_DN - level))
 
 
 def natural_floor(bg, body, rng):
-    """DN inside an added shadow: as dark as the darkest natural shadows of this crop, so it does not stand out from them."""
-    low = SHADOW_FLOOR_MIN[body]
-    dark = float(np.percentile(ndimage.gaussian_filter(bg, 1.0), 1.0))
-    return float(np.clip(dark * rng.uniform(0.7, 1.0), low, max(low, min(26.0, 0.25 * float(np.median(bg))))))   # natural shadows: DN 16-18
+    """DN inside an added shadow, before blur and clipping: real hardware shadows sit at DN 0 (median inside 0-4, at zero 50-80 %),
+    the black of the stretch, which the natural shadows of the same tiles reach too. The stretch's black point is above zero
+    radiance, so a shadow lies below it: a negative DN here, blurred by the camera and clipped at 0 afterwards (see make)."""
+    return -float(rng.uniform(*SHADOW_BELOW_BLACK[body])) * max(float(np.median(bg)), 20.0)
 
 
 def noise_sigma(a):

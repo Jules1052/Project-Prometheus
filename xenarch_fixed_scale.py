@@ -136,8 +136,9 @@ def _tile_rows(src_dir, set_name, out, rows, skipped):
                          source_y0=r.get("line0", 0) or 0, source_side_px=max(a.shape)))
 
 
-def _ohrc_rows(out, rows, tile=1024):
-    """1024² tiles at the Moon's scale cut from the three cached OHRC scene images on a centred grid."""
+def _ohrc_rows(out, rows, tile=1024, cap=None):
+    """1024² tiles at the Moon's scale cut from the three cached OHRC scene images on a centred grid.
+    cap: at most this many tiles per scene, spread evenly over its grid (a finer scale makes 4× as many)."""
     from xenarch_ohrc_dataset import SCENES, MIRROR, LANDFORM, INSTRUMENT, label, geometry
     from xenarch_hf import split_of
     from xenarch_sun import moon_sun
@@ -153,22 +154,24 @@ def _ohrc_rows(out, rows, tile=1024):
             L, interp = label(z.read(xml)), geometry(z.read(grd).decode())
         a = np.memmap(raw, np.uint8, "r", shape=(L["lines"], L["samples"]))
         side = source_side(L["res"], "Moon", tile)
-        kept = 0
-        for x0, y0 in grid(L["samples"], L["lines"], side):
+        kept, cells = 0, grid(L["samples"], L["lines"], side)
+        if cap and len(cells) > cap:
+            cells = [cells[i] for i in np.linspace(0, len(cells) - 1, cap).round().astype(int)]
+        for x0, y0 in cells:
             t = np.asarray(a[y0:y0 + side, x0:x0 + side])
             if ((t <= 1) | (t >= 254)).mean() > 0.1 or t.std() < 6:      # the native set's rule: saturated, black or flat
                 continue
             lo, hi = np.percentile(t, [0.5, 99.5])                         # the LROC / HiRISE stretch: no camera-specific contrast
             t = (np.clip((t.astype(np.float32) - lo) / max(hi - lo, 1e-6), 0, 1) * 255).astype(np.uint8)
-            b = resample(t, L["res"], 1.0, (tile, tile))
-            rel = f"ohrc/{LANDFORM}/{scene[:31]}_{y0}_{x0}_1m.png"
+            b = resample(t, L["res"], target("Moon"), (tile, tile))
+            rel = f"ohrc/{LANDFORM}/{scene[:31]}_{y0}_{x0}_{target('Moon'):g}m.png"
             (out / "moon" / rel).parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray(b).save(out / "moon" / rel, optimize=True)
             lat, lon = interp(y0 + side / 2, x0 + side / 2)
             lat, lon = float(lat), float(lon) % 360
             rows.append(dict(file_name=rel, split=split_of(scene), body="Moon", instrument=INSTRUMENT, landform=LANDFORM,
                              target=scene, frame_id=scene, lat=f"{lat:.4f}", lon_east=f"{lon:.4f}",
-                             incidence_deg=f"{moon_sun(L['utc'], lat, lon)[0]:.2f}", resolution_m_px=1.0,
+                             incidence_deg=f"{moon_sun(L['utc'], lat, lon)[0]:.2f}", resolution_m_px=target("Moon"),
                              source_resolution_m_px=round(L["res"], 4), resample_factor=round(side / tile, 4),
                              width_px=tile, height_px=tile, utc_start=L["utc"], source_file=f"{scene}.img",
                              source_x0=x0, source_y0=y0, source_side_px=side, source_url=MIRROR + scene + ".zip"))
@@ -176,14 +179,16 @@ def _ohrc_rows(out, rows, tile=1024):
         print(f"   OHRC {scene[:31]}: {kept} tiles of {side} source px")
 
 
-def build(out):
+def build(out, bodies=("moon", "mars"), ohrc_cap=None):
     if out.exists():
         shutil.rmtree(out)
     rows, skipped = [], {}
-    _tile_rows(HERE / "data/lroc-nac-set", "lroc-nac-set", out, rows, skipped)
-    _ohrc_rows(out, rows)
-    _tile_rows(HERE / "data/hirise-set", "hirise-set", out, rows, skipped)
-    for body in ("moon", "mars"):
+    if "moon" in bodies:
+        _tile_rows(HERE / "data/lroc-nac-set", "lroc-nac-set", out, rows, skipped)
+        _ohrc_rows(out, rows, cap=ohrc_cap)
+    if "mars" in bodies:
+        _tile_rows(HERE / "data/hirise-set", "hirise-set", out, rows, skipped)
+    for body in bodies:
         write_csv(out / body / "metadata.csv", [r for r in rows if r["body"].lower() == body], FIELDS)
     write_csv(out / "metadata.csv", [dict(r, file_name=f"{r['body'].lower()}/{r['file_name']}") for r in rows], FIELDS)
     print(f"{len(rows)} tiles in {out}")
@@ -199,4 +204,13 @@ def build(out):
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else HERE / "data/terrain-fixed-scale")
+    # default: both bodies at TARGET_M_PX into data/terrain-fixed-scale
+    # --moon-m-px 0.5: the Moon alone at that scale into data/terrain-fixed-scale-moon-0.5m (only LROC NAC tiles of
+    #   ≤ 0.55 m/px qualify; OHRC capped at 50 tiles a scene so its three polar scenes do not dominate the memory)
+    arg = lambda f: sys.argv[sys.argv.index(f) + 1] if f in sys.argv else None
+    if arg("--moon-m-px"):
+        TARGET_M_PX["Moon"] = float(arg("--moon-m-px"))
+        build(Path(arg("--out") or HERE / f"data/terrain-fixed-scale-moon-{TARGET_M_PX['Moon']:g}m"), ("moon",),
+              ohrc_cap=int(arg("--ohrc-cap") or 50))
+    else:
+        build(Path(arg("--out")) if arg("--out") else HERE / "data/terrain-fixed-scale")

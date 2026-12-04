@@ -77,7 +77,9 @@
         <span class="label sub">Synthetic objects found · at 5% false alarms on natural terrain</span>
         <div class="bars" id="pcBars"></div>
         <p class="caption tight">Held-out natural chips from images the memory never saw, each shown clean and with a pasted
-          object: subtle (faint thin shapes, as Mk15) or obvious (a lander-sized solid block). AUROC: 0.5 is a coin flip, 1.0 perfect.</p>
+          object: obvious (a lander-sized solid block, a sanity check) or injected (the calibrated hardware of
+          xenarch_inject.py, from frames the memory never saw, against the same terrain without it; older runs: subtle
+          thin shapes). AUROC: 0.5 is a coin flip, 1.0 perfect.</p>
       </div>
       <div>
         <span class="label sub" id="pcWhyTitle">Why the top detection stands out</span>
@@ -89,6 +91,7 @@
     <div class="chart mt half" id="pcCurve"></div>
     <p class="caption tight">Mk18 has no training loop, so no loss. Its counterpart: validation AUROC as the memory grows —
       a curve still rising means more memory would help; a flat one means it has seen enough terrain.</p>
+    <div id="pcHardware"></div>
     <div id="pcHeat"></div>
   </section>
 
@@ -240,7 +243,8 @@ function renderLive() {
   } else if (rows.length > 1 && "memory" in rows[0]) {
     lineChart($("liveChart"), "Validation AUROC vs memory size", rows.map(r => ({ ...r, epoch: `${r.memory / 1000}k` })), [
       { key: "auroc_obvious", name: "Obvious", color: "var(--s1)", d: 3 },
-      { key: "auroc_subtle", name: "Subtle", color: "var(--s2)", d: 3 }], { lo: 0.5, hi: 1 });
+      { key: "auroc_injected" in rows[0] ? "auroc_injected" : "auroc_subtle", name: "auroc_injected" in rows[0] ? "Injected" : "Subtle",
+        color: "var(--s2)", d: 3 }], { lo: 0.5, hi: 1 });
   } else if (rows.length > 1 && "cfg" in rows[0]) {
     lineChart($("liveChart"), "AUROC per config tried · 0.5 = chance", rows.map((r, i) => ({ ...r, epoch: i + 1 })),
       [{ key: "auroc", name: "AUROC", color: "var(--s1)", d: 3 }]);
@@ -264,7 +268,7 @@ function renderHistory(sel) {
     "<th>Final loss</th><th>Val loss</th><th>AUROC</th><th>Duration</th></tr>" +
     runs.map((r, i) => {
       const last = r.epochs[r.epochs.length - 1] || {}, pc = r.kind === "patchcore";
-      const auroc = pc ? `${fmt(r.patchcore.auroc_obvious, 3)} / ${fmt(r.patchcore.auroc_subtle, 3)}` : fmt(last.auroc, 3);
+      const auroc = pc ? `${fmt(r.patchcore.auroc_obvious, 3)} / ${fmt(r.patchcore.auroc_injected ?? r.patchcore.auroc_subtle, 3)}` : fmt(last.auroc, 3);
       return `<tr data-i="${i}" class="${i === sel ? "sel" : ""}"><td>${pad(i + 1)}</td><td>${r.id}</td><td>${modelName(r)}</td>
         <td>${r.data.split("/").pop()}</td><td>${pc ? `${r.patchcore.bank_size.toLocaleString("en-US")} patches` : r.epochs.length}</td>
         <td>${pc ? "—" : fmt(last.loss, 1)}</td><td>${pc ? "—" : fmt(last.val_loss, 1)}</td><td>${auroc}</td><td>${r.minutes} min</td></tr>`;
@@ -323,11 +327,12 @@ function renderVae(run, e) {
 
 function renderPc(run) {
   const v = run.patchcore, top = run.performance.top[0];
-  $("pcStats").innerHTML = [[fmt(v.auroc_obvious, 3), "AUROC · obvious"], [fmt(v.auroc_subtle, 3), "AUROC · subtle"],
+  const k2 = "auroc_injected" in v ? "injected" : "subtle", K2 = k2 === "injected" ? "Injected" : "Subtle";
+  $("pcStats").innerHTML = [[fmt(v.auroc_obvious, 3), "AUROC · obvious"], [fmt(v["auroc_" + k2], 3), "AUROC · " + k2],
     [v.val_chips, "Validation chips"], [v.pool_patches.toLocaleString("en-US"), "Candidate patches"],
     [run.config.backbone.split(" ")[0], "Backbone"]].map(stat).join("");
   $("pcBars").innerHTML = [["Obvious · detected", v.detect_obvious], ["Obvious · on target", v.locate_obvious],
-    ["Subtle · detected", v.detect_subtle], ["Subtle · on target", v.locate_subtle]].map(([k, x]) =>
+    [K2 + " · detected", v["detect_" + k2]], [K2 + " · on target", v["locate_" + k2]]].map(([k, x]) =>
     `<span>${k}</span><div class="track"><div class="bar" style="width:${x * 100}%"></div></div><b>${Math.round(x * 100)}%</b>`).join("");
   $("pcWhyTitle").textContent = top ? `Why the top detection stands out · ${top.chip.replace(/^.* · /, "")}` : "Why the top detection stands out";
   const NAMES = { gradient: "Gradient", edge_sharpness: "Edge sharpness", contrast: "Contrast", edge_straightness: "Edge straightness" };
@@ -336,8 +341,17 @@ function renderPc(run) {
   const curve = (v.curve || []).map(r => ({ ...r, epoch: r.memory >= 1000 ? `${r.memory / 1000}k` : r.memory }));
   if (curve.length > 1) lineChart($("pcCurve"), "Validation AUROC vs memory size · patches", curve, [
     { key: "auroc_obvious", name: "Obvious objects", color: "var(--s1)", d: 3 },
-    { key: "auroc_subtle", name: "Subtle objects", color: "var(--s2)", d: 3 }], { lo: 0.5, hi: 1 });
+    { key: "auroc_" + k2, name: K2 + " objects", color: "var(--s2)", d: 3 }], { lo: 0.5, hi: 1 });
   else $("pcCurve").innerHTML = "";
+  const hs = v.hardware_summary, pct = x => x == null ? "—" : `${Math.round(x * 100)}%`;
+  const hsRow = (name, h) => `<tr><td>${name}</td><td>${h.scenes}</td><td>${pct(h.rank1)}</td><td>${pct(h.top3)}</td>
+    <td>${pct(h.margin_pos)}</td><td>${fmt(h.median_margin, 1)}σ</td><td>${pct(h.clf_rank1)}</td><td>${pct(h.clf_top3)}</td></tr>`;
+  $("pcHardware").innerHTML = hs ? `<span class="label sub" style="margin-top:28px">Real hardware · scenes where the hardware is the
+    hottest spot (PatchCore) and where the hotspot classifier ranks it first</span>
+    <div class="scroll"><table><tr><th>Scenes</th><th>Count</th><th>PatchCore #1</th><th>Top 3</th><th>Above all natural</th>
+    <th>Median margin</th><th>Classifier #1</th><th>Classifier top 3</th></tr>${hsRow("All", hs)}${hs.validation_locations ?
+    hsRow("Validation locations", hs.validation_locations) : ""}</table></div>
+    <p class="caption tight">Only validation-location scenes are fair for the classifier: it was trained on the other sites.</p>` : "";
   $("pcHeat").innerHTML = (run.heatmaps || []).map(h =>
     `<span class="label sub" style="margin-top:28px">Heatmap · ${h.split("_").slice(3).join(" ").replace(/\.png$/, "")} · numbers = table rank · orange = flagged (≥ ${v.scene_z || "—"}σ above the scene)</span>
      <img class="heatmap" src="${h}" alt="Anomaly heatmap">`).join("");

@@ -16,6 +16,8 @@ What changed from Mk15:
 Usage:
     python xenarch_mk18_script.py [--data DIR] [--test DIR] [--bank 30000] [--per-chip 24] [--hand 0]
                                   [--scene-z 6] [--reuse] [--backbone PATH]
+                                  [--features base|l1l2|up2] [--sun-bins auto|E1,E2] [--classifier PATH|auto]
+                                  [--heatmap-dir DIR] [--memory-frac 0.5]
 
     --data    one image folder, or several separated by commas (searched recursively). Each folder is split
               on its own, by source image (tiles of one image/observation never straddle memory and validation):
@@ -23,8 +25,27 @@ Usage:
               a seeded 10% of the sources;
               AUROC is reported per folder, the first folder's being the headline number.
     --backbone ResNet18 weights fine-tuned by xenarch_mk18_finetune.py (default: ImageNet)
+    --test    folder of test scenes (+ truth.json with known hardware boxes; xenarch_test_scenes.py builds
+              "Test data/moon" and "Test data/mars" from the COCO boxes at the fixed scale)
     --reuse   rescan with the memory bank saved in data/models (skips building it)
+              The bank is saved per data set: data/models/xenarch_mk18_bank_<first data folder name>.pt
     --scene-z flag a hotspot when it is this many robust σ above the rest of its own image
+
+    --features base: layer2 + layer3, one feature per 8 px (default) · l1l2: layer1 + layer2, one per 4 px
+              (finer: small objects are not averaged away) · up2: base on the chip enlarged 2×
+              · dino / dino4: DINOv2 ViT-S/14 patch tokens (needs transformers), one per 8 / 4 px
+    --sun-bins one memory bank per solar incidence range; each chip is scored against the bank of its own sun
+              (incidence from metadata.csv). auto = tertiles of the memory images' incidence; or edges in degrees
+    --classifier hotspot classifier from xenarch_hotspot_classifier.py (auto = the one for this body): every
+              hotspot also gets p_hardware, reported next to the PatchCore score (never blended), and the hardware
+              check ranks hotspots both ways
+    --memory-frac build the memory from this random share of the memory frames (whole frames; validation, injections
+              and test unchanged): a learning curve, to see whether more natural terrain would help
+    --heatmap-dir write the scene heatmaps there instead of dashboard/heatmaps + results/mk18 (for big test sets)
+
+    Validation: held-out natural chips from images the memory never saw, (a) with an obvious lander-sized block
+    (sanity check) and (b) the calibrated injections of xenarch_inject.py whose frame is not in memory (the realistic
+    test: AUROC against the same terrain without the object). Test scenes with truth.json get the real-hardware check.
 
     --hand sets how much the hand-crafted patch features (gradient, edge sharpness, contrast,
     edge straightness) count next to the CNN features; 0 turns them off.
@@ -109,6 +130,73 @@ def natural_chips(paths, on_image=None):
                 yield normalize(c)
 
 
+def incidence_of(folder):
+    """{image path: solar incidence (deg)} from a folder's metadata.csv; empty when it has none."""
+    meta = Path(folder) / "metadata.csv"
+    if not meta.exists():
+        return {}
+    out = {}
+    for r in csv.DictReader(meta.open()):
+        try:
+            out[Path(folder) / r["file_name"]] = float(r.get("incidence_deg") or "nan")
+        except ValueError:
+            pass
+    return out
+
+
+def folder_info(folder):
+    """(body, m/px) of a fixed-scale folder from its metadata.csv, else (folder name, None)."""
+    meta = Path(folder) / "metadata.csv"
+    if meta.exists():
+        rows = list(csv.DictReader(meta.open()))
+        if rows and rows[0].get("body") and rows[0].get("resolution_m_px"):
+            return rows[0]["body"].lower(), float(np.median([float(r["resolution_m_px"]) for r in rows]))
+    return Path(folder).name.lower(), None
+
+
+def natural_chips_inc(paths, inc, on_image=None):
+    """(chip, incidence) pairs: natural_chips plus each image's solar incidence (nan when unknown)."""
+    for i, p in enumerate(paths, 1):
+        for c in natural_chips([p], on_image=on_image and (lambda *_: on_image(i, len(paths)))):
+            yield c, inc.get(p, float("nan"))
+
+
+INJECTIONS = Path("data/synthetic-injections")
+
+
+def injection_set(body, m_px, memory_frames, limit=300):
+    """Calibrated injections (xenarch_inject.py) of `body` whose frame is not in the memory, at `m_px`: a 256-px chip
+    around each object, its natural twin (same terrain, no object), object + shadow mask, incidence. None if absent."""
+    from xenarch_fixed_scale import resample, window
+    meta = INJECTIONS / "metadata.csv"
+    if m_px is None or not meta.exists():
+        return None
+    out = {"injected": [], "natural": [], "masks": [], "inc": []}
+    for r in csv.DictReader(meta.open()):
+        src = float(r["resolution_m_px"])
+        if r["body"].lower() != body or r["frame_id"] in memory_frames or src > m_px * 1.1 + 1e-9:
+            continue
+        f = src / m_px
+        ims = [resample(np.asarray(Image.open(INJECTIONS / r[k]).convert("L")), src, m_px)
+               for k in ("natural_file", "file_name")]
+        m = np.asarray(Image.open(INJECTIONS / r["mask_file"]))
+        m = np.asarray(Image.fromarray(((m == 1) | (m == 2)).astype(np.uint8)).resize(ims[0].shape[::-1], Image.NEAREST)) > 0
+        w = window(ims[0], float(r["x_center"]) * f, float(r["y_center"]) * f, CHIP)
+        if w is None or not m.any():
+            continue
+        x0, y0 = w
+        cut = lambda a: a[y0:y0 + CHIP, x0:x0 + CHIP]
+        if not cut(m).any():
+            continue
+        out["natural"].append(normalize(cut(ims[0]).astype(np.float32)))
+        out["injected"].append(normalize(cut(ims[1]).astype(np.float32)))
+        out["masks"].append(cut(m))
+        out["inc"].append(float(r["incidence_deg"] or "nan"))
+        if len(out["masks"]) >= limit:
+            break
+    return out if out["masks"] else None
+
+
 SOURCE_SUFFIX = re.compile(r"(_(RED|IR|BG)\d+_\d)(_[a-z0-9-]+)?$|^(M\d+[LRC][CE])_.*$")
 
 
@@ -152,28 +240,6 @@ def split_by_source(imgs, frac, rng):
 # 2. SYNTHETIC OBJECTS (validation only)
 # ============================================
 
-def inject_subtle(chip, rng):
-    """Mk15's test object: faint rectangle / 3-px ring / 2-px line, 14-40 px, ±0.15-0.35."""
-    h, w = chip.shape
-    size = int(rng.integers(14, 40))
-    cy, cx = int(rng.integers(size, h - size)), int(rng.integers(size, w - size))
-    delta = float(rng.uniform(0.15, 0.35) * rng.choice([-1, 1]))
-    yy, xx = np.ogrid[:h, :w]
-    kind = int(rng.integers(3))
-    if kind == 0:
-        mask = (np.abs(yy - cy) <= size // 2) & (np.abs(xx - cx) <= size // 3)
-    elif kind == 1:
-        mask = np.abs(np.hypot(yy - cy, xx - cx) - size / 2) <= 1.5
-    else:
-        th = rng.uniform(0, np.pi)
-        along = (xx - cx) * np.cos(th) + (yy - cy) * np.sin(th)
-        across = -(xx - cx) * np.sin(th) + (yy - cy) * np.cos(th)
-        mask = (np.abs(across) <= 1.0) & (np.abs(along) <= size)
-    out = chip.copy()
-    out[mask] = np.clip(out[mask] + delta, 0, 1)
-    return out, mask
-
-
 def inject_obvious(chip, rng):
     """Lander-sized solid block, 30-60 px, fully bright (sunlit) or fully dark (shadow)."""
     s = int(rng.integers(30, 60))
@@ -215,12 +281,27 @@ def handcrafted(x):
 # 4. PATCHCORE SCORER
 # ============================================
 
-class PatchCoreScorer:
-    """Memory of natural-terrain patch features; anomaly = distance to the nearest known patch."""
+FEATURES = ("base", "l1l2", "up2", "dino", "dino4")
+DINO = {"dino": 448, "dino4": 896}       # chip enlarged to this (14-px ViT patches = 8 or 4 chip px)
+DINO_MODEL = "facebook/dinov2-small"
+GRID = CHIP // PATCH                    # 32: score maps are always reported on the 8-px grid
 
-    def __init__(self, device, bank_size=30000, per_chip=24, proj_dim=128, hand_weight=0.0, backbone=None):
+
+class PatchCoreScorer:
+    """Memory of natural-terrain patch features; anomaly = distance to the nearest known patch.
+    features: base (layer2 + layer3, 8-px patches) · l1l2 (layer1 + layer2, 4-px) · up2 (base on the chip enlarged 2×).
+    dino / dino4: DINOv2 ViT-S/14 last-layer patch tokens (L2-normalised: distance = cosine), chip enlarged to 448 /
+    896 px so one token covers 8 / 4 chip px.
+    Fine features (l1l2, up2, dino4) are compared at 4 px and their distance map max-pooled back to the 8-px grid.
+    sun_edges: one memory bank per solar-incidence range; a chip of unknown incidence uses all of them."""
+
+    def __init__(self, device, bank_size=30000, per_chip=24, proj_dim=128, hand_weight=0.0, backbone=None,
+                 features="base", sun_edges=()):
+        if features not in FEATURES:
+            raise SystemExit(f"--features must be one of {FEATURES}")
         self.device, self.bank_size, self.per_chip, self.proj_dim = device, bank_size, per_chip, proj_dim
         self.hand_weight = hand_weight          # 0 = CNN features only
+        self.features, self.sun_edges = features, [float(e) for e in sun_edges]
         self.hand_mu = self.hand_sd = None
         weights = torchvision.models.ResNet18_Weights.IMAGENET1K_V1
         self.net = torchvision.models.resnet18(weights=weights)
@@ -228,18 +309,34 @@ class PatchCoreScorer:
             state = torch.load(backbone, map_location="cpu", weights_only=False)
             self.net.load_state_dict(state.get("resnet18", state), strict=False)
         self.net = self.net.to(device).eval()
+        if features in DINO:
+            from transformers import AutoModel
+            self.vit = AutoModel.from_pretrained(DINO_MODEL).to(device).eval()
         self.mean = torch.tensor([0.485, 0.456, 0.406], device=device).view(1, 3, 1, 1)
         self.std = torch.tensor([0.229, 0.224, 0.225], device=device).view(1, 3, 1, 1)
-        self.bank = None
+        self.bank = None                        # all memory (the union of the sun banks when there are several)
+        self.banks = None                       # one bank per sun range, or None
         self.pool_size = 0
         self.live = None                        # optional LiveRun for coreset progress
 
+    # ---- sun ranges
+    def sun_bin(self, inc):
+        """Index of the incidence range of each value (-1 when unknown or no ranges)."""
+        inc = np.asarray(inc, dtype=np.float64)
+        if not self.sun_edges:
+            return np.full(inc.shape, -1)
+        return np.where(np.isfinite(inc), np.searchsorted(self.sun_edges, inc, side="right"), -1)
+
+    # ---- features
     @torch.no_grad()
     def describe(self, x):
         """Patch descriptors used for the nearest-neighbour search: CNN + weighted hand-crafted z-scores."""
         x = x.to(self.device)
         f = self.cnn_features(x)
-        return torch.cat([f, self.hand_weight * self.hand_z(x)], 1) if self.hand_weight else f
+        if not self.hand_weight:
+            return f
+        h = self.hand_z(x)
+        return torch.cat([f, self.hand_weight * F.interpolate(h, size=f.shape[-2:], mode="nearest")], 1)
 
     @torch.no_grad()
     def hand_raw(self, x):
@@ -252,25 +349,41 @@ class PatchCoreScorer:
 
     @torch.no_grad()
     def cnn_features(self, x):
-        """(B, 1, 256, 256) in [0, 1] -> (B, 384, 32, 32): layer2 + upsampled layer3, 3×3 local average."""
-        x = (x.to(self.device).repeat(1, 3, 1, 1) - self.mean) / self.std
+        """(B, 1, 256, 256) in [0, 1] -> (B, C, 32 or 64, 32 or 64), 3×3 local average."""
+        x = x.to(self.device)
+        if self.features in DINO:
+            side = DINO[self.features]
+            x = F.interpolate(x, size=(side, side), mode="bicubic", align_corners=False).clamp(0, 1)
+            x = (x.repeat(1, 3, 1, 1) - self.mean) / self.std
+            tok = self.vit(pixel_values=x).last_hidden_state[:, 1:]      # drop CLS: (B, (side/14)², 384)
+            g = side // 14
+            return F.normalize(tok, dim=-1).transpose(1, 2).reshape(x.shape[0], -1, g, g)
+        if self.features == "up2":
+            x = F.interpolate(x, scale_factor=2, mode="bilinear", align_corners=False)
+        x = (x.repeat(1, 3, 1, 1) - self.mean) / self.std
         n = self.net
         x = n.maxpool(n.relu(n.bn1(n.conv1(x))))
-        l2 = n.layer2(n.layer1(x))
-        l3 = n.layer3(l2)
-        f = torch.cat([l2, F.interpolate(l3, size=l2.shape[-2:], mode="bilinear", align_corners=False)], 1)
+        l1 = n.layer1(x)
+        l2 = n.layer2(l1)
+        if self.features == "l1l2":
+            f = torch.cat([l1, F.interpolate(l2, size=l1.shape[-2:], mode="bilinear", align_corners=False)], 1)
+        else:
+            l3 = n.layer3(l2)
+            f = torch.cat([l2, F.interpolate(l3, size=l2.shape[-2:], mode="bilinear", align_corners=False)], 1)
         return F.avg_pool2d(f, 3, stride=1, padding=1)
 
-    def fit(self, chips, batch=32):
-        """Sample `per_chip` patches from every natural chip, then keep a greedy coreset of `bank_size`."""
+    # ---- memory
+    def fit(self, items, batch=32):
+        """items: (chip, incidence) pairs. Sample patches from every natural chip (4× as many on a fine grid, the
+        same density), then keep a greedy coreset of `bank_size` per sun range (one range without sun_edges)."""
         g = torch.Generator().manual_seed(SEED)
-        pool, buf, n_chips = [], [], 0
-        for c in chips:
-            buf.append(c)
+        pool, incs, buf, n_chips = [], [], [], 0
+        for c, inc in items:
+            buf.append((c, inc))
             if len(buf) == batch:
-                pool.append(self._sample(buf, g)); n_chips += len(buf); buf = []
+                pool.append(self._sample(buf, g, incs)); n_chips += len(buf); buf = []
         if buf:
-            pool.append(self._sample(buf, g)); n_chips += len(buf)
+            pool.append(self._sample(buf, g, incs)); n_chips += len(buf)
         if not pool:
             raise SystemExit("Mk18: no natural chips to build the memory bank from")
         pool = torch.cat(pool)
@@ -282,18 +395,33 @@ class PatchCoreScorer:
             z = (hand - self.hand_mu.view(1, -1).cpu()) / self.hand_sd.view(1, -1).cpu()
             pool = torch.cat([cnn, self.hand_weight * z], 1)
         self.pool_size = len(pool)
-        logger.info(f"   {n_chips} chips -> {len(pool):,} candidate patches -> coreset of {min(self.bank_size, len(pool)):,}")
+        logger.info(f"   {n_chips} chips -> {len(pool):,} candidate patches -> coreset of {min(self.bank_size, len(pool)):,}"
+                    + (f" per sun range (edges {self.sun_edges} deg)" if self.sun_edges else ""))
         if self.live:
             self.live.step("Building memory bank")
             self.live.log(f"{n_chips} chips -> {len(pool):,} candidate patches")
-        self.bank = self._coreset(pool, g)
+        if self.sun_edges:
+            bins = torch.from_numpy(self.sun_bin(incs))
+            if (bins < 0).any():
+                raise SystemExit("Mk18 --sun-bins: some memory images have no incidence_deg in their metadata.csv")
+            self.banks = []
+            for k in range(len(self.sun_edges) + 1):
+                sel = pool[bins == k]
+                logger.info(f"   sun range {k}: {len(sel):,} candidate patches")
+                self.banks.append(self._coreset(sel, g) if len(sel) else torch.zeros(0, pool.shape[1], device=self.device))
+            self.bank = torch.cat(self.banks)
+        else:
+            self.bank = self._coreset(pool, g)
         return n_chips
 
-    def _sample(self, buf, g):
-        x = torch.from_numpy(np.stack(buf)[:, None]).to(self.device)
-        f = torch.cat([self.cnn_features(x), self.hand_raw(x)], 1)
-        f = f.flatten(2).transpose(1, 2).cpu()                         # (B, 1024, 384 + 4)
-        idx = torch.randint(0, f.shape[1], (f.shape[0], self.per_chip), generator=g)
+    def _sample(self, buf, g, incs):
+        x = torch.from_numpy(np.stack([c for c, _ in buf])[:, None]).to(self.device)
+        f = self.cnn_features(x)
+        h = F.interpolate(self.hand_raw(x), size=f.shape[-2:], mode="nearest")
+        f = torch.cat([f, h], 1).flatten(2).transpose(1, 2).cpu()      # (B, patches, C + 4)
+        n = self.per_chip * (f.shape[1] // (GRID * GRID))
+        idx = torch.randint(0, f.shape[1], (f.shape[0], n), generator=g)
+        incs += [inc for _, inc in buf for _ in range(n)]
         return torch.gather(f, 1, idx[..., None].expand(-1, -1, f.shape[2])).reshape(-1, f.shape[2])
 
     def _coreset(self, pool, g):
@@ -314,18 +442,60 @@ class PatchCoreScorer:
             mind = torch.minimum(mind, sq - 2 * (p @ p[i]) + sq[i])
         return pool[torch.stack(sel).cpu()].to(self.device)
 
+    # ---- scoring
+    def _bank(self, b, k=None):
+        """Bank of sun range b (-1: all memory), cut to its first k-th share (the coreset's first k patches are
+        themselves a k-coreset) when k is given."""
+        bank = self.bank if b < 0 or self.banks is None or not len(self.banks[b]) else self.banks[b]
+        if k is not None:
+            bank = bank[:max(1, round(k * len(bank) / len(self.bank)))]
+        return bank
+
     @torch.no_grad()
-    def score_maps(self, chips, batch=16, bank=None):
-        """List of (256, 256) chips -> (N, 32, 32) nearest-neighbour distance per patch.
-        `bank` scores against a subset of the memory (the coreset's first k patches are itself a k-coreset)."""
-        bank = self.bank if bank is None else bank
+    def _maps(self, chips, bank, batch):
         out = []
         for i in range(0, len(chips), batch):
             f = self.describe(torch.from_numpy(np.stack(chips[i:i + batch])[:, None]))
+            s = f.shape[-1]
             q = f.flatten(2).transpose(1, 2)
-            d = torch.stack([torch.cdist(qi, bank).min(1).values for qi in q])
-            out.append(d.view(-1, CHIP // PATCH, CHIP // PATCH).cpu())
-        return torch.cat(out).numpy()
+            d = torch.stack([torch.cdist(qi, bank).min(1).values for qi in q]).view(-1, 1, s, s)
+            if s != GRID:
+                d = F.max_pool2d(d, s // GRID)
+            out.append(d[:, 0].cpu())
+        return torch.cat(out).numpy() if out else np.zeros((0, GRID, GRID), np.float32)
+
+    @torch.no_grad()
+    def score_maps(self, chips, batch=16, k=None, inc=None):
+        """List of (256, 256) chips -> (N, 32, 32) nearest-neighbour distance per patch. inc: each chip's incidence
+        (picks its sun bank); k: score against the first k patches of memory (memory-size curve)."""
+        chips = list(chips)
+        bins = self.sun_bin(inc if inc is not None else [np.nan] * len(chips))
+        out = np.zeros((len(chips), GRID, GRID), np.float32)
+        for b in np.unique(bins):
+            idx = np.flatnonzero(bins == b)
+            out[idx] = self._maps([chips[i] for i in idx], self._bank(int(b), k), batch)
+        return out
+
+    def state(self):
+        return {"bank": self.bank.cpu(), "banks": [b.cpu() for b in self.banks] if self.banks else None,
+                "hand_mu": self.hand_mu.cpu(), "hand_sd": self.hand_sd.cpu(), "features": self.features,
+                "sun_edges": self.sun_edges}
+
+    def load_state(self, ck):
+        self.bank = ck["bank"].to(self.device)
+        self.banks = [b.to(self.device) for b in ck["banks"]] if ck.get("banks") else None
+        self.hand_mu, self.hand_sd = ck["hand_mu"].to(self.device), ck["hand_sd"].to(self.device)
+
+
+def load_scorer(path, device=None):
+    """A PatchCoreScorer rebuilt from a saved bank (data/models/xenarch_mk18_bank_*.pt)."""
+    ck = torch.load(path, weights_only=False, map_location="cpu")
+    cfg = ck.get("config", {})
+    sc = PatchCoreScorer(device or pick_device(), cfg.get("bank_size", 30000), cfg.get("per_chip", 24),
+                         hand_weight=cfg.get("hand_weight", 0.0), backbone=cfg.get("backbone_weights"),
+                         features=ck.get("features", cfg.get("features", "base")), sun_edges=ck.get("sun_edges") or ())
+    sc.load_state(ck)
+    return sc, ck
 
 
 def interior(maps):
@@ -337,54 +507,64 @@ def interior(maps):
 # 5. VALIDATION
 # ============================================
 
-KINDS = (("subtle", inject_subtle), ("obvious", inject_obvious))
+def _on_object(m, mask):
+    """Is the hottest patch of an interior map on the object (within one patch of its mask)?"""
+    py, px = np.unravel_index(np.argmax(m), m.shape)
+    ys, xs = np.where(mask)
+    cy, cx = (py + EDGE) * PATCH + PATCH // 2, (px + EDGE) * PATCH + PATCH // 2
+    return bool(ys.min() - PATCH <= cy <= ys.max() + PATCH and xs.min() - PATCH <= cx <= xs.max() + PATCH)
 
 
-def _score_sets(scorer, val_chips, bank=None):
-    """Chip-level max scores for clean val chips and for each object strength (same objects every call)."""
+def _score_sets(scorer, val_chips, val_inc=None, inj=None, k=None):
+    """Chip-level max scores: clean validation chips, the same chips with an obvious block (same blocks every call),
+    and the calibrated injections with their natural twins."""
     rng = np.random.default_rng(SEED)
-    clean_maps = interior(scorer.score_maps(val_chips, bank=bank))
+    clean_maps = interior(scorer.score_maps(val_chips, k=k, inc=val_inc))
     sets = {"clean_maps": clean_maps, "clean": clean_maps.max(axis=(1, 2))}
-    for kind, inject in KINDS:
-        doctored, masks = zip(*(inject(c, rng) for c in val_chips))
-        sets[kind] = (interior(scorer.score_maps(list(doctored), bank=bank)), masks)
+    doctored, masks = zip(*(inject_obvious(c, rng) for c in val_chips))
+    sets["obvious"] = (interior(scorer.score_maps(list(doctored), k=k, inc=val_inc)), masks, sets["clean"])
+    if inj:
+        twin = interior(scorer.score_maps(inj["natural"], k=k, inc=inj["inc"])).max(axis=(1, 2))
+        sets["injected"] = (interior(scorer.score_maps(inj["injected"], k=k, inc=inj["inc"])), inj["masks"], twin)
     return sets
 
 
 def _auroc(sets, kind):
-    s = sets[kind][0].max(axis=(1, 2))
-    return float(roc_auc_score(np.r_[np.zeros(len(sets["clean"])), np.ones(len(s))], np.r_[sets["clean"], s]))
+    """Object chips against their negatives: the clean chips (obvious) or the same terrain without the object
+    (injected; a chip whose score the object does not change counts as a coin flip)."""
+    maps, _, neg = sets[kind]
+    s = maps.max(axis=(1, 2))
+    return float(roc_auc_score(np.r_[np.zeros(len(neg)), np.ones(len(s))], np.r_[neg, s]))
 
 
-def validate(scorer, val_chips, curve_ks=(1000, 2000, 5000, 10000, 20000), live=None):
-    """AUROC / detection / localisation on held-out natural chips, clean vs with a synthetic object,
-    plus the same AUROC as the memory grows (Mk18's counterpart of a loss curve)."""
-    full = _score_sets(scorer, val_chips)
+def validate(scorer, val_chips, val_inc=None, inj=None, curve_ks=(1000, 2000, 5000, 10000, 20000), live=None):
+    """AUROC / detection / localisation on held-out natural chips with an obvious block and on the calibrated
+    injections, plus the same AUROC as the memory grows (Mk18's counterpart of a loss curve)."""
+    full = _score_sets(scorer, val_chips, val_inc, inj)
+    kinds = [k for k in ("obvious", "injected") if k in full]
     clean = full["clean"]
     threshold = float(np.percentile(clean, 95))              # flags 5% of natural chips by design
-    out = {"threshold": threshold, "val_chips": len(val_chips)}
-    for kind, _ in KINDS:
-        maps, masks = full[kind]
+    out = {"threshold": threshold, "val_chips": len(val_chips), "injections": len(inj["masks"]) if inj else 0}
+    for kind in kinds:
+        maps, masks, _ = full[kind]
         s = maps.max(axis=(1, 2))
-        hits = []
-        for m, mask in zip(maps, masks):                      # is the hottest patch on the object?
-            py, px = np.unravel_index(np.argmax(m), m.shape)
-            ys, xs = np.where(mask)
-            cy, cx = (py + EDGE) * PATCH + PATCH // 2, (px + EDGE) * PATCH + PATCH // 2
-            hits.append(ys.min() - PATCH <= cy <= ys.max() + PATCH and xs.min() - PATCH <= cx <= xs.max() + PATCH)
         out[f"auroc_{kind}"] = _auroc(full, kind)
         out[f"detect_{kind}"] = float((s > threshold).mean())
-        out[f"locate_{kind}"] = float(np.mean(hits))
+        out[f"locate_{kind}"] = float(np.mean([_on_object(m, mask) for m, mask in zip(maps, masks)]))
         logger.info(f"   {kind:<8} AUROC {out[f'auroc_{kind}']:.3f} · detected {out[f'detect_{kind}']:.0%} "
-                    f"at 5% false alarms · hottest patch on the object {out[f'locate_{kind}']:.0%}")
+                    f"at 5% false alarms · hottest patch on the object {out[f'locate_{kind}']:.0%}"
+                    + (f"  ({len(masks)} injections, frames not in memory)" if kind == "injected" else ""))
+    if not inj:
+        logger.warning("   no calibrated injections for this data set (needs data/synthetic-injections and a metadata.csv "
+                       "with body + resolution_m_px): only the obvious-block sanity check ran")
 
     n = len(scorer.bank)
     out["curve"] = []
     for k in [k for k in curve_ks if k < n] + [n]:
-        sets = full if k == n else _score_sets(scorer, val_chips, scorer.bank[:k])
-        row = {"memory": int(k), **{f"auroc_{kind}": _auroc(sets, kind) for kind, _ in KINDS}}
+        sets = full if k == n else _score_sets(scorer, val_chips, val_inc, inj, k=k)
+        row = {"memory": int(k), **{f"auroc_{kind}": _auroc(sets, kind) for kind in kinds}}
         out["curve"].append(row)
-        logger.info(f"   memory {k:>6,} patches · AUROC subtle {row['auroc_subtle']:.3f} · obvious {row['auroc_obvious']:.3f}")
+        logger.info(f"   memory {k:>6,} patches · " + " · ".join(f"{kind} {row['auroc_' + kind]:.3f}" for kind in kinds))
         if live:
             live.metric(**row)
     return out, np.sort(clean)
@@ -403,38 +583,29 @@ def _why(scorer, arr, cy, cx):
     return {n: float(z[k, py, px]) for k, n in enumerate(HAND_NAMES)}
 
 
-def detect(scorer, image_path, clean_sorted, out_png, scene_z=6.0, n_peaks=15, spacing=40):
+def detect(scorer, image_path, clean_sorted, out_png, scene_z=6.0, n_peaks=30, spacing=40, inc=None, clf=None,
+           m_px=None, truth=None):
     """Score half-overlapping chips of a test image and stitch a heatmap from each chip's interior
     (border patches never count: they see padding, not terrain). Hotspots are ranked against the
     rest of the same scene — robust z = (score - scene median) / MAD — one per 80-px neighbourhood,
-    so a different camera or resolution doesn't make the whole image look anomalous."""
+    so a different camera or resolution doesn't make the whole image look anomalous.
+    inc: the scene's solar incidence (sun bank) · clf: hotspot classifier, adds p_hardware to every hotspot."""
     arr = load_gray(image_path)
     h, w = arr.shape
-    tiles = list(tile(arr, full=True, stride=CHIP // 2))
-    maps = scorer.score_maps([normalize(c) for _, _, c in tiles])
-    heat = np.full(arr.shape, -np.inf, dtype=np.float32)
-    b = EDGE * PATCH
-    for (y, x, _), m in zip(tiles, maps):
-        region = (slice(y + b, y + CHIP - b), slice(x + b, x + CHIP - b))
-        heat[region] = np.maximum(heat[region], np.kron(interior(m), np.ones((PATCH, PATCH), np.float32)))
+    heat, z, med, mad, n_tiles = scene_heat(scorer, arr, inc)
     valid = np.isfinite(heat)
-    med = float(np.median(heat[valid]))
-    mad = float(1.4826 * np.median(np.abs(heat[valid] - med))) + 1e-8
-    z = np.where(valid, (heat - med) / mad, -np.inf)
-
-    rows, zz = [], z.copy()
-    for _ in range(n_peaks):
-        cy, cx = (int(v) for v in np.unravel_index(np.argmax(zz), zz.shape))
-        if not np.isfinite(zz[cy, cx]):
-            break
-        zz[max(0, cy - spacing):cy + spacing, max(0, cx - spacing):cx + spacing] = -np.inf
+    rows = []
+    for cy, cx in scene_peaks(z, n_peaks, spacing):
         score = float(heat[cy, cx])
         rows.append({"chip": f"{Path(image_path).stem} · y{cy} x{cx}", "score": score, "scene_z": float(z[cy, cx]),
                      "confidence": float(np.searchsorted(clean_sorted, score) / len(clean_sorted)),
                      "anomaly": bool(z[cy, cx] >= scene_z), "hotspot": [cy, cx],
                      "why": _why(scorer, arr, cy, cx)})
+    if clf is not None and rows:
+        for r, p in zip(rows, clf.prob(arr, [r["hotspot"] for r in rows], m_px)):
+            r["p_hardware"] = float(p)
 
-    check = hardware_check(image_path, z, rows)
+    check = hardware_check(image_path, z, rows, truth)
 
     smooth = F.avg_pool2d(torch.from_numpy(np.where(valid, z, 0).astype(np.float32))[None, None], 9, stride=1,
                           padding=4, count_include_pad=False)[0, 0].numpy()
@@ -451,32 +622,131 @@ def detect(scorer, image_path, clean_sorted, out_png, scene_z=6.0, n_peaks=15, s
     out_png.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out_png, dpi=100)
     plt.close(fig)
-    return rows, {"image": Path(image_path).name, "median": med, "mad": mad, "tiles": len(tiles),
+    return rows, {"image": Path(image_path).name, "median": med, "mad": mad, "tiles": n_tiles,
                   **({"hardware_check": check} if check else {})}
 
 
-def hardware_check(image_path, z, rows, pad=24):
-    """Known hardware (Test data/truth.json): each object's peak scene z, its hotspot rank, and its margin over
-    the most anomalous natural spot (everything outside the boxes padded by `pad` px). margin > 0: the
-    object is hotter than any natural feature in the scene."""
-    truth_path = Path(image_path).parent / "truth.json"
-    if not truth_path.exists():
-        return None
-    boxes = json.loads(truth_path.read_text()).get(Path(image_path).stem)
+def scene_heat(scorer, arr, inc=None):
+    """Per-pixel anomaly of a whole scene from half-overlapping chips (interiors only) and its robust scene z.
+    -> (heat, z, median, MAD, number of chips)."""
+    tiles = list(tile(arr, full=True, stride=CHIP // 2))
+    maps = scorer.score_maps([normalize(c) for _, _, c in tiles], inc=[inc if inc is not None else np.nan] * len(tiles))
+    heat = np.full(arr.shape, -np.inf, dtype=np.float32)
+    b = EDGE * PATCH
+    for (y, x, _), m in zip(tiles, maps):
+        region = (slice(y + b, y + CHIP - b), slice(x + b, x + CHIP - b))
+        heat[region] = np.maximum(heat[region], np.kron(interior(m), np.ones((PATCH, PATCH), np.float32)))
+    valid = np.isfinite(heat)
+    med = float(np.median(heat[valid]))
+    mad = float(1.4826 * np.median(np.abs(heat[valid] - med))) + 1e-8
+    return heat, np.where(valid, (heat - med) / mad, -np.inf), med, mad, len(tiles)
+
+
+def scene_peaks(z, n_peaks=30, spacing=40):
+    """(cy, cx) of the n hottest spots of a scene z map, one per 2·spacing-px neighbourhood."""
+    out, zz = [], z.copy()
+    for _ in range(n_peaks):
+        cy, cx = (int(v) for v in np.unravel_index(np.argmax(zz), zz.shape))
+        if not np.isfinite(zz[cy, cx]):
+            break
+        zz[max(0, cy - spacing):cy + spacing, max(0, cx - spacing):cx + spacing] = -np.inf
+        out.append((cy, cx))
+    return out
+
+
+def read_truth(test_dir):
+    """(boxes per scene stem, scene info per stem) from a test folder's truth.json and metadata.csv
+    (incidence_deg, resolution_m_px, split = the label set's split of the scene's 10 km location)."""
+    tj, meta = Path(test_dir) / "truth.json", Path(test_dir) / "metadata.csv"
+    truth = {k: v for k, v in json.loads(tj.read_text()).items() if not k.startswith("_")} if tj.exists() else {}
+    info = {Path(r["file_name"]).stem: r for r in csv.DictReader(meta.open())} if meta.exists() else {}
+    return truth, info
+
+
+def hardware_check(image_path, z, rows, truth=None, pad=24):
+    """Known hardware (truth boxes): each object's peak scene z, its hotspot rank, and its margin over the most
+    anomalous natural spot (everything outside the boxes padded by `pad` px). margin > 0: the object is hotter than
+    any natural feature in the scene. With p_hardware on the hotspots, the same rank and margin by classifier."""
+    if truth is None:
+        truth_path = Path(image_path).parent / "truth.json"
+        truth = json.loads(truth_path.read_text()) if truth_path.exists() else {}
+    boxes = truth.get(Path(image_path).stem)
     if not boxes:
         return None
     natural = np.isfinite(z).copy()
     for x0, y0, x1, y1 in boxes.values():
         natural[max(0, y0 - pad):y1 + pad, max(0, x0 - pad):x1 + pad] = False
     top_natural = float(z[natural].max())
+    inside = lambda r, bx: bx[0] - pad <= r["hotspot"][1] <= bx[2] + pad and bx[1] - pad <= r["hotspot"][0] <= bx[3] + pad
+    on_any = [any(inside(r, bx) for bx in boxes.values()) for r in rows]
+    by_p = sorted(range(len(rows)), key=lambda i: -rows[i].get("p_hardware", 0)) if rows and "p_hardware" in rows[0] else None
+    top_natural_p = max((rows[i]["p_hardware"] for i in range(len(rows)) if not on_any[i]), default=0.0) if by_p else None
     out = {"top_natural_z": top_natural, "objects": {}}
-    for name, (x0, y0, x1, y1) in boxes.items():
+    for name, bx in boxes.items():
+        x0, y0, x1, y1 = bx
         peak = float(np.nanmax(np.where(np.isfinite(z[y0:y1, x0:x1]), z[y0:y1, x0:x1], np.nan)))
-        rank = next((k for k, r in enumerate(rows, 1)
-                     if x0 - pad <= r["hotspot"][1] <= x1 + pad and y0 - pad <= r["hotspot"][0] <= y1 + pad), None)
-        out["objects"][name] = {"peak_z": peak, "margin": peak - top_natural, "rank": rank}
-        logger.info(f"   CHECK {name}: {peak:.1f}σ · margin over top natural spot {peak - top_natural:+.1f}σ · "
-                    f"hotspot rank {rank if rank else '> ' + str(len(rows))}")
+        rank = next((k for k, r in enumerate(rows, 1) if inside(r, bx)), None)
+        o = {"peak_z": peak, "margin": peak - top_natural, "rank": rank}
+        msg = f"   CHECK {name}: {peak:.1f}σ · margin over top natural spot {peak - top_natural:+.1f}σ · " \
+              f"hotspot rank {rank if rank else '> ' + str(len(rows))}"
+        if by_p:
+            ps = [rows[i]["p_hardware"] for i in range(len(rows)) if inside(rows[i], bx)]
+            o["clf_rank"] = next((k for k, i in enumerate(by_p, 1) if inside(rows[i], bx)), None)
+            o["clf_p"] = max(ps) if ps else None
+            o["clf_margin"] = (max(ps) - top_natural_p) if ps else None
+            msg += (f" · classifier rank {o['clf_rank']} (p {o['clf_p']:.2f}, best natural {top_natural_p:.2f})"
+                    if ps else " · classifier: not among the hotspots")
+        out["objects"][name] = o
+        logger.info(msg)
+    return out
+
+
+def hardware_summary(scenes, label=""):
+    """Across all scenes with truth boxes: per scene, is its best object the scene's #1 hotspot, in the top 3,
+    hotter than every natural spot (margin > 0)? Scene-level, so a site with many boxes counts once. With a
+    classifier, the same by p_hardware (hotspots re-ranked; an object outside the hotspots is a miss)."""
+    checks = [sc["hardware_check"] for sc in scenes if sc.get("hardware_check")]
+    if not checks:
+        return None
+    n = len(checks)
+    best = [max(c["objects"].values(), key=lambda o: o["margin"]) for c in checks]
+    out = {"scenes": n,
+           "rank1": sum(o["rank"] == 1 for o in best) / n,
+           "top3": sum(o["rank"] is not None and o["rank"] <= 3 for o in best) / n,
+           "top15": sum(o["rank"] is not None and o["rank"] <= 15 for o in best) / n,
+           "margin_pos": sum(o["margin"] > 0 for o in best) / n,
+           "median_margin": float(np.median([o["margin"] for o in best]))}
+    sites = [sc.get("site") for sc in scenes if sc.get("hardware_check")]
+    by_site = {}
+    if all(sites) and len(set(sites)) < n:                       # several scenes per site: weight each site once
+        for s_, o in zip(sites, best):
+            by_site.setdefault(s_, []).append(o)
+        out["sites"] = len(by_site)
+        out["rank1_by_site"] = float(np.mean([np.mean([o["rank"] == 1 for o in v]) for v in by_site.values()]))
+        out["top3_by_site"] = float(np.mean([np.mean([o["rank"] is not None and o["rank"] <= 3 for o in v])
+                                             for v in by_site.values()]))
+    logger.info(f"   HARDWARE{label} {n} scenes · PatchCore: best object is hotspot #1 in {out['rank1']:.0%} · "
+                f"top 3 {out['top3']:.0%} · top 15 {out['top15']:.0%} · hotter than all natural spots "
+                f"{out['margin_pos']:.0%} · median margin {out['median_margin']:+.1f}σ"
+                + (f" · per site ({out['sites']}, each weighted once): #1 {out['rank1_by_site']:.0%} · "
+                   f"top 3 {out['top3_by_site']:.0%}" if by_site else ""))
+    if "clf_rank" in next(iter(checks[0]["objects"].values())):
+        ranks = [min((o["clf_rank"] for o in c["objects"].values() if o.get("clf_rank")), default=None) for c in checks]
+        margins = [max((o["clf_margin"] for o in c["objects"].values() if o.get("clf_margin") is not None), default=None)
+                   for c in checks]
+        out.update({"clf_rank1": sum(r == 1 for r in ranks) / n,
+                    "clf_top3": sum(r is not None and r <= 3 for r in ranks) / n,
+                    "clf_margin_pos": sum(m is not None and m > 0 for m in margins) / n})
+        if by_site:
+            rs = {}
+            for s_, r in zip(sites, ranks):
+                rs.setdefault(s_, []).append(r)
+            out["clf_rank1_by_site"] = float(np.mean([np.mean([r == 1 for r in v]) for v in rs.values()]))
+            out["clf_top3_by_site"] = float(np.mean([np.mean([r is not None and r <= 3 for r in v]) for v in rs.values()]))
+        logger.info(f"   HARDWARE{label} {n} scenes · classifier re-rank: best object #1 in {out['clf_rank1']:.0%} · "
+                    f"top 3 {out['clf_top3']:.0%} · above every natural hotspot {out['clf_margin_pos']:.0%}"
+                    + (f" · per site: #1 {out['clf_rank1_by_site']:.0%} · top 3 {out['clf_top3_by_site']:.0%}"
+                       if by_site else ""))
     return out
 
 
@@ -504,8 +774,12 @@ def main(live=None):
     started = datetime.now()
     config = {
         "chip_size": CHIP,
-        "backbone": "resnet18 · layer2+layer3" + (" · fine-tuned" if "--backbone" in sys.argv else ""),
+        "backbone": "resnet18 · " + {"base": "layer2+layer3", "l1l2": "layer1+layer2", "up2": "layer2+layer3 · 2× input",
+                              "dino": f"{DINO_MODEL} · 448 px", "dino4": f"{DINO_MODEL} · 896 px"}[
+            _arg("--features", "base")] + (" · fine-tuned" if "--backbone" in sys.argv else ""),
         "backbone_weights": _arg("--backbone", None),
+        "features": _arg("--features", "base"),
+        "sun_bins": _arg("--sun-bins", None),
         "bank_size": _arg("--bank", 30000, int),
         "per_chip": _arg("--per-chip", 24, int),
         "scene_z": _arg("--scene-z", 6.0, float),       # flag hotspots this many σ above their own scene
@@ -518,19 +792,21 @@ def main(live=None):
     logger.info("=" * 70)
     logger.info("XENARCH Mk18: PATCHCORE ANOMALY DETECTION")
     logger.info("=" * 70)
-    logger.info(f"Configuration: {json.dumps(config, indent=2)}")
 
     # 1. Split each folder by source image, so validation chips come from images the memory never saw
     folders = [d for d in train_dir.split(",") if d]
-    train_imgs, val_sets, n_val_imgs = [], {}, 0
+    body, m_px = folder_info(folders[0])
+    config.update(body=body, m_px=m_px)
+    train_imgs, val_sets, n_val_imgs, inc = [], {}, 0, {}
     for d in folders:
         imgs = sorted(p for p in Path(d).rglob("*") if p.suffix.lower() in EXTS)
         if not imgs:
             raise SystemExit(f"Mk18: no images in '{d}'")
+        inc.update(incidence_of(d))
         rng = np.random.default_rng(SEED)
         fixed = split_from_metadata(d, imgs)
         val_d, train_d = fixed or split_by_source(imgs, config["val_frac"], rng)
-        chips = list(natural_chips(val_d))
+        chips = list(natural_chips_inc(val_d, inc))
         rng.shuffle(chips)
         val_sets[Path(d).name] = chips[:config["val_chips"]]
         train_imgs += train_d
@@ -538,73 +814,135 @@ def main(live=None):
         logger.info(f"   {d}: {len(train_d)} memory images · {len(val_d)} validation images "
                     f"({'split from metadata.csv' if fixed else 'split by source here'}) "
                     f"({len(val_sets[Path(d).name])} chips)")
-    val_chips = val_sets[Path(folders[0]).name]
+    val_chips = [c for c, _ in val_sets[Path(folders[0]).name]]
+    val_inc = [i for _, i in val_sets[Path(folders[0]).name]]
+
+    sun = config["sun_bins"]
+    if sun == "auto":
+        mem_inc = np.array([inc.get(p, np.nan) for p in train_imgs], dtype=float)
+        sun_edges = [round(float(v), 1) for v in np.nanpercentile(mem_inc, [100 / 3, 200 / 3])]
+    else:
+        sun_edges = [float(v) for v in sun.split(",")] if sun else []
+    config["sun_edges"] = sun_edges
+    logger.info(f"Configuration: {json.dumps(config, indent=2)}")
+
+    memory_frames = set()
+    for d in folders:
+        meta = Path(d) / "metadata.csv"
+        if meta.exists():
+            names = {str(p.relative_to(d)) for p in train_imgs if Path(d) in p.parents}
+            memory_frames |= {r["frame_id"] for r in csv.DictReader(meta.open()) if r["file_name"] in names}
+    inj = injection_set(body, m_px, memory_frames)
+
+    frac = _arg("--memory-frac", 1.0, float)               # learning curve: memory from a share of the frames
+    config["memory_frac"] = frac
+    if frac < 1:
+        frame_of = {}
+        for d in folders:
+            meta = Path(d) / "metadata.csv"
+            if meta.exists():
+                frame_of.update({Path(d) / r["file_name"]: r["frame_id"] for r in csv.DictReader(meta.open())})
+        groups = sorted({frame_of.get(q, q.stem) for q in train_imgs})
+        keep = set(np.random.default_rng(SEED + 1).permutation(groups)[:max(1, round(frac * len(groups)))])
+        n_before = len(train_imgs)
+        train_imgs = [q for q in train_imgs if frame_of.get(q, q.stem) in keep]
+        logger.info(f"   --memory-frac {frac:g}: memory from {len(keep)} of {len(groups)} frames "
+                    f"({len(train_imgs)} of {n_before} images)")
+
     if live:
         live.samples(val_chips[:12])
         live.log(f"{len(train_imgs)} memory images · {n_val_imgs} validation images · "
-                 + " · ".join(f"{k} {len(v)} chips" for k, v in val_sets.items()))
-    logger.info(f"\n[STEP 1/4] {len(train_imgs)} memory images · {n_val_imgs} validation images")
+                 + " · ".join(f"{k} {len(v)} chips" for k, v in val_sets.items())
+                 + (f" · {len(inj['masks'])} calibrated injections" if inj else ""))
+    logger.info(f"\n[STEP 1/4] {len(train_imgs)} memory images · {n_val_imgs} validation images · "
+                f"{len(inj['masks']) if inj else 0} calibrated injections (frames not in memory)")
 
     # 2. Memory bank of natural terrain
     logger.info(f"\n[STEP 2/4] Building the memory bank on {config['device']}...")
     scorer = PatchCoreScorer(config["device"], config["bank_size"], config["per_chip"],
-                             hand_weight=config["hand_weight"], backbone=config["backbone_weights"])
+                             hand_weight=config["hand_weight"], backbone=config["backbone_weights"],
+                             features=config["features"], sun_edges=sun_edges)
     scorer.live = live
-    bank_path = Path("data") / "models" / "xenarch_mk18_bank.pt"
+    tag = f"{body}-{m_px:g}m" if m_px else re.sub(r"[^A-Za-z0-9-]+", "-", Path(folders[0]).name)
+    tag += f"-{config['features']}" + ("-sun" if sun_edges else "") + (f"-mem{frac:g}" if frac < 1 else "")
+    bank_path = Path("data") / "models" / f"xenarch_mk18_bank_{tag}.pt"
     bank_path.parent.mkdir(parents=True, exist_ok=True)
     if "--reuse" in sys.argv and bank_path.exists():             # rescan with the saved memory, no rebuild
         if live:
             live.step("Loading memory bank")
         ck = torch.load(bank_path, weights_only=False)
-        scorer.bank = ck["bank"].to(scorer.device)
-        scorer.hand_mu, scorer.hand_sd = ck["hand_mu"].to(scorer.device), ck["hand_sd"].to(scorer.device)
+        scorer.load_state(ck)
         n_train, scorer.pool_size = ck.get("train_chips", 0), ck.get("pool_patches", 0)
         logger.info(f"   reusing {bank_path} ({len(scorer.bank):,} patches)")
     else:
         if live:
             live.step("Reading memory images")
-        n_train = scorer.fit(natural_chips(train_imgs, on_image=live and (lambda i, n: live.progress(i, n, "images"))))
+        n_train = scorer.fit(natural_chips_inc(train_imgs, inc,
+                                               on_image=live and (lambda i, n: live.progress(i, n, "images"))))
 
     # 3. Validation
-    logger.info("\n[STEP 3/4] Validating on held-out natural chips (clean vs synthetic objects)...")
+    logger.info("\n[STEP 3/4] Validating on held-out natural chips (obvious block) and calibrated injections...")
     if live:
         live.step("Validation")
-    val, clean_sorted = validate(scorer, val_chips, live=live)
+    val, clean_sorted = validate(scorer, val_chips, val_inc, inj, live=live)
     val["per_set"] = {}
-    for name, chips in val_sets.items():
-        sets = _score_sets(scorer, chips)
-        val["per_set"][name] = {"chips": len(chips), **{f"auroc_{k}": _auroc(sets, k) for k, _ in KINDS}}
-        logger.info(f"   {name:<20} AUROC subtle {val['per_set'][name]['auroc_subtle']:.3f} · "
-                    f"obvious {val['per_set'][name]['auroc_obvious']:.3f}  ({len(chips)} chips)")
-    torch.save({"train_chips": n_train, "pool_patches": scorer.pool_size,
-                "bank": scorer.bank.cpu(), "hand_mu": scorer.hand_mu.cpu(), "hand_sd": scorer.hand_sd.cpu(),
-                "config": config, "validation": val,
-                "clean_scores": clean_sorted}, bank_path)
+    if len(val_sets) > 1:
+        for name, items in val_sets.items():
+            sets = _score_sets(scorer, [c for c, _ in items], [i for _, i in items])
+            val["per_set"][name] = {"chips": len(items), "auroc_obvious": _auroc(sets, "obvious")}
+            logger.info(f"   {name:<20} AUROC obvious {val['per_set'][name]['auroc_obvious']:.3f}  ({len(items)} chips)")
+    torch.save({"train_chips": n_train, "pool_patches": scorer.pool_size, **scorer.state(),
+                "config": config, "validation": val, "clean_scores": clean_sorted}, bank_path)
     logger.info(f"   Memory bank saved: {bank_path}")
 
     # 4. Detection on the test images
+    clf = None
+    clf_arg = _arg("--classifier", None)
+    if clf_arg:
+        from xenarch_hotspot_classifier import HotspotClassifier, default_path
+        clf_path = default_path(body) if clf_arg == "auto" else Path(clf_arg)
+        clf = HotspotClassifier.load(clf_path, config["device"])
+        config["classifier"] = str(clf_path)
+        logger.info(f"   hotspot classifier: {clf_path} (trained at {clf.m_px} m/px)")
     logger.info("\n[STEP 4/4] Scanning test images...")
     run_id = started.strftime("%Y-%m-%d %H:%M")
     rows, heatmaps, scenes = [], [], []
+    truth, scene_info = read_truth(test_dir)
     tests = sorted(q for q in Path(test_dir).glob("*") if q.suffix.lower() in EXTS)
     if live:
         live.step("Scanning test images")
     for k, p in enumerate(tests, 1):
         if live:
             live.progress(k, len(tests), "images")
+        info = scene_info.get(p.stem, {})
+        s_inc = float(info["incidence_deg"]) if info.get("incidence_deg") else None
+        s_mpx = float(info["resolution_m_px"]) if info.get("resolution_m_px") else m_px
         name = f"mk18_{started:%Y%m%d_%H%M%S}_{p.stem.replace(' ', '_')}.png"
-        found, scene = detect(scorer, p, clean_sorted, Path("dashboard") / "heatmaps" / name, config["scene_z"])
+        heat_dir = Path(_arg("--heatmap-dir", Path("dashboard") / "heatmaps"))
+        heat_dir.mkdir(parents=True, exist_ok=True)
+        found, scene = detect(scorer, p, clean_sorted, heat_dir / name, config["scene_z"],
+                              inc=s_inc, clf=clf, m_px=s_mpx, truth=truth or None)
+        scene["split"] = info.get("split", "")
+        scene["site"] = info.get("site_id", "")
         rows += found
         scenes.append(scene)
+        if "--heatmap-dir" in sys.argv:                            # kept out of the dashboard and results/
+            continue
         heatmaps.append(f"heatmaps/{name}")
         Path("results/mk18").mkdir(parents=True, exist_ok=True)
-        (Path("results/mk18") / f"heatmap_{p.stem.replace(' ', '_')}.png").write_bytes(
-            (Path("dashboard") / "heatmaps" / name).read_bytes())
+        (Path("results/mk18") / f"heatmap_{p.stem.replace(' ', '_')}.png").write_bytes((heat_dir / name).read_bytes())
     rows.sort(key=lambda r: -r["scene_z"])
+    summary = hardware_summary(scenes)
+    if summary and any(sc.get("split") for sc in scenes):
+        held = hardware_summary([sc for sc in scenes if sc.get("split") == "validation"],
+                                " (validation locations: never seen by the classifier)")
+        if held:
+            summary["validation_locations"] = held
 
     for rank, r in enumerate(rows[:10], 1):
         logger.info(f"   Rank {rank}: {r['chip']}  {r['scene_z']:.1f}σ above scene  score {r['score']:.3f}"
-                    f"{'  FLAGGED' if r['anomaly'] else ''}")
+                    + (f"  p_hardware {r['p_hardware']:.2f}" if "p_hardware" in r else "")
+                    + f"{'  FLAGGED' if r['anomaly'] else ''}")
 
     save_run_record({
         "kind": "patchcore",
@@ -617,7 +955,8 @@ def main(live=None):
         "config": config,
         "epochs": [],
         "patchcore": {**val, "bank_size": int(len(scorer.bank)), "pool_patches": scorer.pool_size,
-                      "scene_z": config["scene_z"], "scenes": scenes, "reused_bank": "--reuse" in sys.argv},
+                      "scene_z": config["scene_z"], "scenes": scenes, "reused_bank": "--reuse" in sys.argv,
+                      **({"hardware_summary": summary} if summary else {})},
         "heatmaps": heatmaps,
         "performance": {
             "anomalies": int(sum(r["anomaly"] for r in rows)),
@@ -632,6 +971,8 @@ def main(live=None):
 
 
 if __name__ == "__main__":
+    if "--help" in sys.argv or "-h" in sys.argv:
+        print(__doc__); sys.exit(0)
     live = LiveRun(__file__, _arg("--data", "training data"),
                    (["Loading memory bank"] if "--reuse" in sys.argv else ["Reading memory images", "Building memory bank"])
                    + ["Validation", "Scanning test images"])
